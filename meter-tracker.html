@@ -1,0 +1,3165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meter Dispatch Tracker</title>
+<style>
+  :root {
+    --primary: #1a5276; --accent: #2ecc71; --danger: #e74c3c;
+    --warn: #f39c12; --bg: #f0f4f8; --card: #ffffff;
+    --border: #dce3ea; --text: #2c3e50; --muted: #7f8c8d; --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+
+  header { background: var(--primary); color: white; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+  header h1 { font-size: 18px; font-weight: 700; }
+  header p  { font-size: 12px; opacity: 0.75; margin-top: 2px; }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+  .sync-btn { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .sync-btn:hover { background: rgba(255,255,255,0.25); }
+  .sync-status { font-size: 11px; opacity: 0.7; }
+
+  .container { max-width: 1380px; margin: 0 auto; padding: 20px 16px; }
+
+  .config-banner { background: #fff3cd; border: 1px solid #ffc107; border-radius: var(--radius); padding: 12px 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .config-banner.hidden { display: none; }
+  .config-banner a { color: var(--primary); font-weight: 600; cursor: pointer; text-decoration: underline; }
+
+  /* GENERIC HIDDEN */
+  .hidden { display: none !important; }
+
+  /* LOGIN */
+  .login-overlay { position: fixed; inset: 0; background: linear-gradient(135deg, var(--primary), #2c3e50); display: flex; align-items: center; justify-content: center; z-index: 2000; padding: 16px; }
+  .login-card { background: var(--card); border-radius: var(--radius); padding: 32px; width: 360px; max-width: 100%; box-shadow: 0 8px 30px rgba(0,0,0,0.25); }
+  .login-card h1 { font-size: 20px; text-align: center; margin-bottom: 4px; }
+  .login-sub { text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .login-card .field { margin-bottom: 14px; }
+  .login-config { margin-top: 18px; text-align: center; font-size: 12px; }
+  .login-config a { color: var(--primary); cursor: pointer; text-decoration: underline; }
+  .login-config-body { margin-top: 12px; text-align: left; }
+
+  /* HEADER USER BADGE / LOGOUT */
+  .user-badge { font-size: 12px; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 6px 12px; text-transform: capitalize; }
+  .logout-btn { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .logout-btn:hover { background: rgba(255,255,255,0.25); }
+
+  /* STATS */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; text-align: center; }
+  .stat-card .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .stat-card .value { font-size: 28px; font-weight: 700; color: var(--primary); }
+  .stat-card .sub   { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* TABS */
+  .tabs { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 20px; }
+  .tab { padding: 10px 20px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.15s; }
+  .tab.active { color: var(--primary); border-color: var(--primary); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* FORM */
+  .form-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .form-edit-banner { background: #eaf4fb; border: 1px solid #aed6f1; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+  .form-edit-banner.hidden { display: none; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .field label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .field input, .field select { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; color: var(--text); background: #fafbfc; transition: border 0.15s; font-family: inherit; }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--primary); background: white; }
+  .field input[readonly] { background: #f0f0f0; color: var(--muted); }
+
+  .serial-section { background: #f7f9fc; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; }
+  .serial-section h4 { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 12px; }
+  .serial-grid { display: grid; grid-template-columns: 1fr 1fr auto; gap: 14px; align-items: end; }
+  .serial-grid .field { margin: 0; }
+  .qty-display { background: var(--primary); color: white; border-radius: 8px; padding: 9px 16px; font-size: 18px; font-weight: 700; text-align: center; min-width: 80px; white-space: nowrap; }
+  .qty-display small { display: block; font-size: 10px; font-weight: 400; opacity: 0.8; }
+  .serial-hint  { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .serial-error { font-size: 11px; color: var(--danger); margin-top: 4px; }
+  .serial-error.hidden { display: none; }
+
+  .form-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .btn-primary   { background: var(--primary); color: white; border: none; padding: 10px 24px; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn-primary:hover { background: #154360; }
+  .btn-primary:disabled { background: #aaa; cursor: not-allowed; }
+  .btn-secondary { background: white; color: var(--text); border: 1px solid var(--border); padding: 10px 20px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+  .btn-secondary:hover { background: var(--bg); }
+  .msg { font-size: 13px; }
+  .msg.success { color: #27ae60; }
+  .msg.error   { color: var(--danger); }
+
+  /* FILTERS */
+  .filters { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; align-items: flex-end; }
+  .filters .field { margin: 0; min-width: 130px; flex: 1; }
+  .filters .btn-secondary { padding: 9px 14px; white-space: nowrap; }
+
+  /* TABLE */
+  .table-wrap { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { background: #f7f9fc; padding: 10px 10px; text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  thead th.sortable { cursor: pointer; }
+  thead th.sortable:hover { color: var(--primary); }
+  .sort-icon { margin-left: 3px; opacity: 0.4; }
+  thead th.sorted .sort-icon { opacity: 1; color: var(--primary); }
+  tbody tr { border-bottom: 1px solid #f0f0f0; transition: background 0.1s; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: #f8fbff; }
+  tbody td { padding: 8px 10px; vertical-align: middle; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .badge-blue   { background: #d6eaf8; color: #1a5276; }
+  .badge-green  { background: #d5f5e3; color: #1e8449; }
+  .badge-orange { background: #fdebd0; color: #784212; }
+  .badge-purple { background: #e8daef; color: #6c3483; }
+  .badge-cyan   { background: #d1f2eb; color: #0e6655; }
+  .badge-gray   { background: #eaecee; color: #555; }
+  .no-data { text-align: center; padding: 48px; color: var(--muted); }
+  .serial-range { font-family: monospace; font-size: 12px; }
+
+  /* ASSIGNED PROGRESS */
+  .assign-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; font-weight: 600; padding: 3px 8px;
+    border-radius: 12px; cursor: pointer; border: 1px solid transparent;
+    transition: all 0.15s;
+  }
+  .assign-pill:hover { filter: brightness(0.92); }
+  .assign-none    { background: #f0f0f0; color: var(--muted); border-color: #ddd; }
+  .assign-partial { background: #fef9e7; color: #9a7d0a; border-color: #f9e79f; }
+  .assign-full    { background: #d5f5e3; color: #1e8449; border-color: #a9dfbf; }
+  .mini-bar { width: 40px; height: 5px; background: #ddd; border-radius: 3px; display: inline-block; vertical-align: middle; overflow: hidden; }
+  .mini-bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s; }
+
+  /* ACTION BUTTONS */
+  .action-btns { display: flex; gap: 4px; white-space: nowrap; }
+  .act-btn { padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid; transition: all 0.15s; }
+  .act-assign { background: #f4ecf7; color: #6c3483; border-color: #d2b4de; }
+  .act-assign:hover { background: #d2b4de; }
+  .act-edit   { background: #eaf4fb; color: #1a5276; border-color: #aed6f1; }
+  .act-edit:hover { background: #aed6f1; }
+  .act-dupe   { background: #e9f7ef; color: #1e8449; border-color: #a9dfbf; }
+  .act-dupe:hover { background: #a9dfbf; }
+  .act-del    { background: #fdf2f2; color: var(--danger); border-color: #f5c6c6; }
+  .act-del:hover { background: #f5c6c6; }
+
+  /* PAGINATION */
+  .pagination { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
+  .page-btns  { display: flex; gap: 6px; }
+  .page-btn   { padding: 4px 10px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; background: white; font-size: 12px; }
+  .page-btn:hover   { background: var(--bg); }
+  .page-btn.active  { background: var(--primary); color: white; border-color: var(--primary); }
+  .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* MODALS */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal-overlay.hidden { display: none; }
+  .modal       { background: white; border-radius: var(--radius); padding: 24px; max-width: 420px; width: 100%; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
+  .modal-wide  { max-width: 900px; max-height: 90vh; overflow-y: auto; }
+  .modal h3    { margin-bottom: 10px; }
+  .modal-btns  { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+
+  /* ASSIGN MODAL */
+  .assign-modal-header { margin-bottom: 14px; }
+  .assign-modal-header h3 { color: var(--primary); margin-bottom: 8px; }
+  .assign-info-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px; }
+  .assign-info-row span { color: var(--muted); }
+  .assign-info-row strong { color: var(--text); }
+
+  .assign-progress-wrap { background: #eee; border-radius: 4px; height: 8px; margin: 10px 0 16px; overflow: hidden; }
+  .assign-progress-fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.4s; }
+
+  .section-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
+
+  .assign-table-wrap { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin-bottom: 18px; }
+  .assign-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .assign-table th { background: #f7f9fc; padding: 8px 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); text-align: left; }
+  .assign-table td { padding: 8px 10px; border-top: 1px solid #f0f0f0; }
+  .assign-table tr:hover td { background: #f8fbff; }
+  .priority-badge { display: inline-block; width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: white; font-size: 11px; font-weight: 700; text-align: center; line-height: 22px; }
+  .priority-badge.p1 { background: #e74c3c; }
+  .priority-badge.p2 { background: #e67e22; }
+  .priority-badge.p3 { background: #27ae60; }
+
+  .assign-form-section { background: #f7f9fc; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+  .assign-form-section h4 { font-size: 12px; font-weight: 700; color: var(--primary); text-transform: uppercase; margin-bottom: 12px; }
+  .assign-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .assign-form-grid .full { grid-column: 1 / -1; }
+  .assign-field label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+  .assign-field input, .assign-field select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 5px; font-size: 13px; font-family: inherit; background: white; }
+  .assign-field input:focus, .assign-field select:focus { outline: none; border-color: var(--primary); }
+  .assign-field input[readonly] { background: #f0f4f8; color: var(--muted); }
+  .assign-qty-display { background: var(--primary); color: white; border-radius: 6px; padding: 8px 14px; font-size: 16px; font-weight: 700; text-align: center; }
+  .assign-qty-display small { display: block; font-size: 10px; opacity: 0.8; }
+  .assign-serial-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+  .assign-error { font-size: 11px; color: var(--danger); margin-top: 6px; min-height: 16px; }
+  .assign-avail-hint { font-size: 11px; color: #27ae60; margin-top: 4px; }
+
+  /* CUSTOMER AUTOCOMPLETE */
+  .customer-field-wrap { position: relative; }
+  .customer-suggestions { position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid var(--border); border-radius: 5px; max-height: 180px; overflow-y: auto; z-index: 500; box-shadow: 0 6px 16px rgba(0,0,0,0.15); margin-top: 2px; }
+  .customer-suggestions.hidden { display: none; }
+  .customer-suggestion-item { padding: 7px 10px; font-size: 13px; cursor: pointer; }
+  .customer-suggestion-item:hover, .customer-suggestion-item.active { background: #eaf2fb; }
+  .customer-suggestion-empty { padding: 7px 10px; font-size: 12px; color: var(--muted); }
+
+  /* SUMMARY */
+  .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media(max-width:640px) { .summary-grid { grid-template-columns: 1fr; } }
+  .summary-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .summary-card h3 { padding: 12px 16px; font-size: 13px; font-weight: 700; border-bottom: 1px solid var(--border); color: var(--primary); }
+  .summary-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .summary-table th { padding: 9px 12px; text-align: left; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; background: #f7f9fc; }
+  .summary-table td { padding: 9px 12px; border-top: 1px solid #f0f0f0; }
+  .summary-table tr:hover td { background: #f8fbff; }
+  .progress-bar  { height: 6px; background: #eee; border-radius: 3px; margin-top: 4px; }
+  .progress-fill { height: 100%; background: var(--primary); border-radius: 3px; }
+
+  /* SETTINGS */
+  .settings-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; max-width: 620px; }
+  .settings-card h3 { font-size: 15px; margin-bottom: 16px; color: var(--primary); }
+  .settings-section { margin-bottom: 20px; }
+  .settings-section label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+  .settings-section input, .settings-section textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; font-family: inherit; }
+  .settings-section textarea { min-height: 100px; resize: vertical; font-family: monospace; }
+  .settings-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.4); border-top-color: white; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  hr.sep { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+  code { background: #f0f0f0; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+  .empty-assign { text-align: center; padding: 18px; color: var(--muted); font-size: 12px; }
+
+  /* STATUS BADGES */
+  .badge-red    { background: #fadbd8; color: #922b21; }
+  .pnl-pos { color: #1e8449; font-weight: 700; }
+  .pnl-neg { color: #c0392b; font-weight: 700; }
+  .pnl-section-title { font-size: 14px; font-weight: 700; color: var(--primary); margin: 24px 0 10px; }
+  .status-group { display: flex; flex-direction: column; gap: 3px; }
+  .status-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.3px; }
+
+  /* STATUS MODAL */
+  .status-sections { display: flex; flex-direction: column; gap: 12px; margin: 14px 0; }
+  .status-section { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .status-section-hdr { padding: 9px 14px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px; }
+  .status-section-hdr.dispatch  { background: #eaf4fb; color: #1a5276; border-bottom: 1px solid #aed6f1; }
+  .status-section-hdr.delivery  { background: #e9f7ef; color: #1e8449; border-bottom: 1px solid #a9dfbf; }
+  .status-section-hdr.invoice   { background: #fdf9e7; color: #7d6608; border-bottom: 1px solid #f9e79f; }
+  .status-section-hdr.othercharges { background: #f4ecf7; color: #6c3483; border-bottom: 1px solid #d7bde2; }
+  .status-section-hdr.service { background: #eafaf1; color: #0e6655; border-bottom: 1px solid #a3e4d7; }
+  /* ── Region selector ─────────────────────────────────────────────────────── */
+  .region-overlay { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; z-index:150; }
+  .region-card { background:var(--surface); border-radius:18px; padding:44px 36px; text-align:center; box-shadow:0 8px 40px rgba(0,0,0,0.15); max-width:520px; width:92%; }
+  .region-card h2 { margin:0 0 6px; font-size:22px; }
+  .region-card > p { color:var(--muted); margin:0 0 30px; font-size:13px; }
+  .region-options { display:flex; gap:20px; justify-content:center; flex-wrap:wrap; }
+  .region-btn { flex:1; min-width:140px; max-width:190px; border:2px solid var(--border); border-radius:14px; padding:26px 18px; cursor:pointer; transition:all 0.18s; background:var(--surface); }
+  .region-btn.north:hover { border-color:#1a5276; background:#eaf4fb; transform:translateY(-3px); box-shadow:0 6px 18px rgba(26,82,118,0.18); }
+  .region-btn.south:hover { border-color:#0e6655; background:#eafaf1; transform:translateY(-3px); box-shadow:0 6px 18px rgba(14,102,85,0.18); }
+  .region-icon { font-size:42px; margin-bottom:12px; }
+  .region-name { font-size:16px; font-weight:700; margin-bottom:4px; color:var(--text); }
+  .region-sub { font-size:11px; color:var(--muted); }
+  .region-header-badge { border-radius:6px; padding:3px 9px; font-size:12px; font-weight:600; }
+  .region-header-badge.north { background:#eaf4fb; color:#1a5276; }
+  .region-header-badge.south { background:#eafaf1; color:#0e6655; }
+  .switch-region-btn { background:none; border:1px solid var(--border); color:var(--text); border-radius:6px; padding:4px 10px; font-size:11px; cursor:pointer; }
+  .switch-region-btn:hover { background:var(--bg); }
+  .field.full { grid-column: 1 / -1; }
+  .assign-link-mode { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+  .assign-link-mode label { cursor: pointer; display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; }
+  .assign-link-mode label:hover { color: var(--primary); }
+  .multi-assign-search input { width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: #fafbfc; font-family: inherit; margin-bottom: 6px; }
+  .multi-assign-list { max-height: 140px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px; background: var(--surface); }
+  .multi-assign-item { display: flex; align-items: center; gap: 7px; padding: 4px 6px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+  .multi-assign-item:hover { background: var(--bg); }
+  .status-section-body { padding: 12px 14px; }
+  .charge-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+  .charge-row input { padding: 7px 9px; border: 1px solid var(--border); border-radius: 5px; font-size: 13px; font-family: inherit; }
+  .charge-row input:focus { outline: none; border-color: var(--primary); }
+  .charge-row .charge-cat  { flex: 0 0 28%; }
+  .charge-row .charge-desc { flex: 1; }
+  .charge-row .charge-amt  { flex: 0 0 110px; }
+  /* Unified billable lines table */
+  .billable-row { display: flex; gap: 6px; margin-bottom: 0; align-items: center; }
+  .billable-row input, .billable-row select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; font-size: 12px; font-family: inherit; min-width: 0; }
+  .billable-row input:focus, .billable-row select:focus { outline: none; border-color: var(--primary); }
+  .billable-row input[readonly] { background: var(--bg); color: var(--muted); }
+  .billable-sub-row { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px 0; padding: 5px 10px; background: var(--bg); border: 1px solid var(--border); border-top: none; border-radius: 0 0 5px 5px; font-size: 11px; flex-wrap: wrap; }
+  .sub-lbl { color: var(--muted); white-space: nowrap; }
+  .sub-val { font-size: 12px; white-space: nowrap; }
+  .sub-sep { color: var(--border); font-size: 16px; margin: 0 2px; }
+  .sub-inp { width: 90px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; font-family: inherit; text-align: right; }
+  .sub-inp:focus { outline: none; border-color: var(--primary); }
+  .billable-hdr { display: flex; gap: 6px; margin-bottom: 4px; }
+  .billable-hdr span { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; padding: 0 2px; }
+  .bl-cat   { flex: 0 0 100px; }
+  .bl-invno { flex: 0 0 84px; }
+  .bl-date  { flex: 0 0 104px; }
+  .bl-desc  { flex: 1; min-width: 60px; }
+  .bl-uc    { flex: 0 0 72px; }
+  .bl-qty   { flex: 0 0 46px; }
+  .bl-amt   { flex: 0 0 80px; }
+  .bl-pay   { flex: 0 0 28px; height: 28px; border-radius: 5px; border: 1px solid var(--border); background: var(--bg); cursor: pointer; font-size: 13px; padding: 0; line-height: 1; transition: background 0.15s, border-color 0.15s; color: var(--muted); }
+  .bl-pay.paid { background: #e9f7ef; border-color: #1e8449; color: #1e8449; font-weight: 700; }
+  .bl-pay-hdr  { flex: 0 0 28px; font-size: 10px; color: var(--muted); text-align: center; }
+  .bl-pamt  { flex: 0 0 82px; }
+  .bl-del   { flex: 0 0 28px; }
+  .pay-badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
+  .pay-badge.paid    { background: #e9f7ef; color: #1e8449; }
+  .pay-badge.partial { background: #fef9e7; color: #9a7d0a; }
+  .pay-badge.pending { background: #fdecea; color: #c0392b; }
+  .invoice-summary { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .inv-sum-row { display: flex; align-items: center; gap: 16px; font-size: 13px; }
+  .inv-sum-row span { color: var(--muted); min-width: 110px; text-align: right; }
+  .inv-sum-row strong { min-width: 100px; text-align: right; }
+  .net-payable { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 2px; }
+  .net-payable span { font-weight: 700; color: var(--text); }
+  .net-payable strong { font-size: 15px; color: var(--primary); }
+  .status-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  .status-field label { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin-bottom: 4px; }
+  .status-field input, .status-field select { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 5px; font-size: 13px; font-family: inherit; background: white; }
+  .status-field input:focus, .status-field select:focus { outline: none; border-color: var(--primary); }
+  .status-field.full { grid-column: 1 / -1; }
+  .receipt-link { font-size: 12px; color: var(--primary); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+  .receipt-link:hover { text-decoration: underline; }
+  .status-assign-info { background: #f7f9fc; border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; font-size: 13px; margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .status-assign-info span { color: var(--muted); }
+  .status-assign-info strong { color: var(--text); }
+</style>
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div class="login-overlay" id="loginScreen">
+  <div class="login-card">
+    <h1>⚡ Meter Dispatch Tracker</h1>
+    <div class="login-sub">Sign in to continue</div>
+    <div class="field">
+      <label>Username</label>
+      <input type="text" id="loginUsername" autocomplete="username" placeholder="Username">
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="loginPassword" autocomplete="current-password" placeholder="Password">
+    </div>
+    <button class="btn-primary" style="width:100%" onclick="doLogin()">Sign In</button>
+    <div class="msg" id="loginMsg" style="margin-top:10px;text-align:center"></div>
+
+    <div class="login-config">
+      <a onclick="toggleLoginConfig()">⚙ Connection settings</a>
+      <div class="login-config-body hidden" id="loginConfigBody">
+        <div class="field" style="margin-bottom:8px">
+          <label>🔷 North Region — Apps Script URL</label>
+          <input type="text" id="loginGasUrlNorth" placeholder="https://script.google.com/macros/s/NORTH_ID/exec">
+        </div>
+        <div class="field">
+          <label>🔶 South Region — Apps Script URL</label>
+          <input type="text" id="loginGasUrlSouth" placeholder="https://script.google.com/macros/s/SOUTH_ID/exec">
+        </div>
+        <button class="btn-secondary" onclick="saveLoginGasUrl()">Save URLs</button>
+        <span class="msg" id="loginConfigMsg" style="margin-left:8px"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- REGION SELECTOR SCREEN -->
+<div class="region-overlay hidden" id="regionScreen">
+  <div class="region-card">
+    <h2>⚡ Select Region</h2>
+    <p>Choose your distribution region to continue</p>
+    <div class="region-options">
+      <div class="region-btn north" onclick="selectRegion('north')">
+        <div class="region-icon">🔷</div>
+        <div class="region-name">North Region</div>
+        <div class="region-sub">North Distributor</div>
+      </div>
+      <div class="region-btn south" onclick="selectRegion('south')">
+        <div class="region-icon">🔶</div>
+        <div class="region-name">South Region</div>
+        <div class="region-sub">South Distributor</div>
+      </div>
+    </div>
+    <button class="btn-secondary" style="margin-top:20px;font-size:12px" onclick="logout()">← Back to Login</button>
+  </div>
+</div>
+
+<div id="appRoot" class="hidden">
+
+<header>
+  <div>
+    <h1>⚡ Meter Dispatch Tracker</h1>
+    <p>Track dispatched meters — serial range · type · lot · vendor · customer assignment</p>
+  </div>
+  <div class="header-right">
+    <span class="user-badge" id="userBadge"></span>
+    <span class="region-header-badge hidden" id="regionBadge"></span>
+    <button class="switch-region-btn hidden" id="switchRegionBtn" onclick="showRegionSelector()">⇄ Switch Region</button>
+    <span class="sync-status" id="syncStatus"></span>
+    <button class="sync-btn" onclick="loadData()">↻ Refresh</button>
+    <button class="logout-btn" onclick="logout()">Logout</button>
+  </div>
+</header>
+
+<!-- DELETE CONFIRM MODAL -->
+<div class="modal-overlay hidden" id="deleteModal">
+  <div class="modal">
+    <h3 style="color:var(--danger)">🗑 Delete Record?</h3>
+    <p id="deleteModalDesc" style="font-size:13px;color:var(--muted);margin:10px 0 20px"></p>
+    <div class="modal-btns">
+      <button class="btn-secondary" onclick="closeDeleteModal()">Cancel</button>
+      <button class="btn-primary" style="background:var(--danger)" onclick="confirmDelete()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- ASSIGN MODAL -->
+<div class="modal-overlay hidden" id="assignModal">
+  <div class="modal modal-wide">
+
+    <div class="assign-modal-header">
+      <h3>👤 Assign Meters to Customer</h3>
+      <div class="assign-info-row">
+        <span class="badge badge-blue" id="aInfoType">—</span>
+        <span>Total Qty: <strong id="aInfoQty">—</strong></span>
+        <span>Assigned: <strong id="aInfoAssigned">0</strong></span>
+        <span>Available: <strong id="aInfoAvail">—</strong></span>
+      </div>
+      <div class="assign-progress-wrap">
+        <div class="assign-progress-fill" id="aProgressFill" style="width:0%"></div>
+      </div>
+    </div>
+
+    <!-- Existing assignments -->
+    <div class="section-title">Existing Assignments</div>
+    <div class="assign-table-wrap">
+      <table class="assign-table">
+        <thead>
+          <tr>
+            <th>Pri.</th>
+            <th>Customer</th>
+            <th>Serials</th>
+            <th>Qty</th>
+            <th>💰 Invoice</th>
+            <th>🚚 Dispatch</th>
+            <th>📦 Delivery</th>
+            <th>Receipt</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="existingAssignBody">
+          <tr><td colspan="8" class="empty-assign">No assignments yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- New assignment form -->
+    <div class="assign-form-section">
+      <h4 id="assignFormTitle">➕ New Assignment</h4>
+      <div class="assign-serial-row" style="margin-bottom:10px">
+        <div class="assign-field">
+          <label>Begin Serial *</label>
+          <input type="text" id="aBegin" placeholder="e.g. 33001" oninput="calcAssignQty()">
+        </div>
+        <div class="assign-field">
+          <label>End Serial *</label>
+          <input type="text" id="aEnd" placeholder="e.g. 33005" oninput="calcAssignQty()">
+        </div>
+        <div class="assign-qty-display" id="aQtyDisplay">0<small>meters</small></div>
+      </div>
+      <div class="assign-error" id="aError"></div>
+      <div class="assign-avail-hint" id="aAvailHint"></div>
+
+      <div class="assign-form-grid" style="margin-top:10px">
+        <div class="assign-field full customer-field-wrap">
+          <label>Customer Name *</label>
+          <input type="text" id="aCustomer" placeholder="Type to search from lead tracker…" autocomplete="off"
+                 oninput="onCustomerInput()" onfocus="onCustomerFocus()">
+          <div id="customerSuggestions" class="customer-suggestions hidden"></div>
+        </div>
+        <div class="assign-field full company-field-wrap" style="position:relative">
+          <label>Company Name</label>
+          <input type="text" id="aCompanyName" placeholder="Search company or add new…" autocomplete="off"
+                 oninput="onCompanyInput()" onfocus="onCompanyFocus()" onblur="setTimeout(()=>document.getElementById('companySuggestions').classList.add('hidden'),180)">
+          <div id="companySuggestions" class="customer-suggestions hidden"></div>
+        </div>
+        <!-- Add New Company inline form -->
+        <div class="assign-field full" id="addCompanyWrap" style="display:none">
+          <div style="border:1px solid #a3e4d7;border-radius:8px;padding:12px 14px;background:#eafaf1">
+            <div style="font-size:12px;font-weight:700;color:#0e6655;margin-bottom:10px">➕ Add New Company</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <div class="assign-field full"><label>Company Name *</label><input type="text" id="ncCompanyName" placeholder="e.g. XYZ Pvt Ltd"></div>
+              <div class="assign-field"><label>Contact Name</label><input type="text" id="ncContactName" placeholder="e.g. Rajesh Kumar"></div>
+              <div class="assign-field"><label>Contact Number</label><input type="text" id="ncContactNo" placeholder="e.g. 9876543210"></div>
+              <div class="assign-field"><label>Email ID</label><input type="email" id="ncEmail" placeholder="e.g. rajesh@xyz.com"></div>
+              <div class="assign-field"><label>GST Number</label><input type="text" id="ncGst" placeholder="e.g. 07AAACR5055K1Z5"></div>
+            </div>
+            <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+              <button class="btn-primary" id="ncSaveBtn" style="font-size:12px;padding:6px 14px" onclick="saveNewCompany()">Save Company</button>
+              <button class="btn-secondary" style="font-size:12px;padding:6px 14px" onclick="hideAddCompany()">Cancel</button>
+              <span class="msg" id="ncMsg" style="font-size:11px"></span>
+            </div>
+          </div>
+        </div>
+        <div class="assign-field">
+          <label>Contact Name</label>
+          <input type="text" id="aContactName" placeholder="Auto-filled from lead tracker">
+        </div>
+        <div class="assign-field">
+          <label>Contact Number</label>
+          <input type="text" id="aContactNo" placeholder="Auto-filled from lead tracker">
+        </div>
+        <div class="assign-field">
+          <label>Priority</label>
+          <select id="aPriority">
+            <option value="1">1 — Highest</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5 — Lowest</option>
+          </select>
+        </div>
+        <div class="assign-field">
+          <label>Assigned Date</label>
+          <input type="date" id="aDate">
+        </div>
+        <div class="assign-field full">
+          <label>Remarks</label>
+          <input type="text" id="aRemarks" placeholder="Optional">
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-btns">
+      <button class="btn-secondary" onclick="closeAssignModal()">Close</button>
+      <button class="btn-secondary hidden" id="cancelEditAssignBtn" onclick="cancelEditAssignment()">Cancel Edit</button>
+      <button class="btn-primary" id="assignSubmitBtn" onclick="submitAssignment()">Assign Meters</button>
+      <span class="msg" id="assignMsg" style="font-size:12px"></span>
+    </div>
+  </div>
+</div>
+
+<!-- STATUS UPDATE MODAL -->
+<div class="modal-overlay hidden" id="statusModal">
+  <div class="modal modal-wide">
+    <h3 style="color:var(--primary);margin-bottom:10px">📋 Assignment Status</h3>
+    <div class="status-assign-info" id="statusAssignInfo"></div>
+
+    <div class="status-sections">
+
+      <!-- DISPATCH -->
+      <div class="status-section">
+        <div class="status-section-hdr dispatch">🚚 Dispatch</div>
+        <div class="status-section-body">
+          <div class="status-form-grid">
+            <div class="status-field">
+              <label>Status</label>
+              <select id="sDispatchStatus">
+                <option value="Pending">Pending</option>
+                <option value="Dispatched">Dispatched</option>
+                <option value="In Transit">In Transit</option>
+                <option value="Delivered">Delivered</option>
+              </select>
+            </div>
+            <div class="status-field">
+              <label>Dispatch Date</label>
+              <input type="date" id="sDispatchDate">
+            </div>
+            <div class="status-field">
+              <label>LR / AWB / Tracking No.</label>
+              <input type="text" id="sTrackingNo" placeholder="e.g. LR-2026-001">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DELIVERY -->
+      <div class="status-section">
+        <div class="status-section-hdr delivery">📦 Delivery / Receipt</div>
+        <div class="status-section-body">
+          <div class="status-form-grid">
+            <div class="status-field">
+              <label>Received Status</label>
+              <select id="sReceivedStatus">
+                <option value="Pending">Pending</option>
+                <option value="Partial">Partial</option>
+                <option value="Received">Received</option>
+              </select>
+            </div>
+            <div class="status-field">
+              <label>Received Date</label>
+              <input type="date" id="sReceivedDate">
+            </div>
+            <div class="status-field full">
+              <label>Receipt Document (Google Drive / URL)</label>
+              <input type="url" id="sReceiptUrl" placeholder="https://drive.google.com/file/...">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- UNIFIED BILLABLE LINES -->
+      <div class="status-section">
+        <div class="status-section-hdr invoice">💰 Invoice &amp; Charges</div>
+        <div class="status-section-body">
+          <div class="status-form-grid" style="margin-bottom:14px">
+            <div class="status-field">
+              <label>Invoice Status</label>
+              <select id="sInvoiceStatus">
+                <option value="Not Raised">Not Raised</option>
+                <option value="Raised">Raised</option>
+                <option value="Sent to Customer">Sent to Customer</option>
+                <option value="Paid">Paid</option>
+                <option value="Overdue">Overdue</option>
+              </select>
+            </div>
+            <div class="status-field">
+              <label>Grand Total (₹) — auto</label>
+              <input type="number" id="sInvoiceAmount" min="0" placeholder="0.00" readonly style="background:var(--bg);color:var(--muted);font-weight:700">
+            </div>
+          </div>
+          <div class="billable-hdr">
+            <span class="bl-cat">Category</span>
+            <span class="bl-invno">Invoice No.</span>
+            <span class="bl-date">Date</span>
+            <span class="bl-desc">Description</span>
+            <span class="bl-uc">Unit Cost</span>
+            <span class="bl-qty">Qty</span>
+            <span class="bl-amt">Amount (₹)</span>
+            <span class="bl-del"></span>
+          </div>
+          <div id="billableLinesList"></div>
+          <button class="btn-secondary" style="font-size:12px;padding:5px 12px;margin-top:6px" onclick="addBillableLine()">+ Add Line</button>
+          <div class="invoice-summary">
+            <div class="inv-sum-row">
+              <span>Subtotal</span>
+              <strong id="billableLinesTotal">₹0</strong>
+            </div>
+            <div class="inv-sum-row">
+              <span>Total Tax (18% GST)</span>
+              <strong id="sTaxTotal">₹0</strong>
+            </div>
+            <div class="inv-sum-row">
+              <span>Net Payable</span>
+              <strong id="sNetPayable" style="color:var(--primary)">₹0</strong>
+            </div>
+            <div class="inv-sum-row">
+              <span>Total Paid</span>
+              <strong id="sTotalPaid" style="color:#1e8449">₹0</strong>
+            </div>
+            <div class="inv-sum-row net-payable">
+              <span>Balance Due</span>
+              <strong id="sBalanceDue">₹0</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /status-sections -->
+
+    <div class="modal-btns">
+      <button class="btn-secondary" onclick="closeStatusModal()">Cancel</button>
+      <button class="btn-primary" id="statusSaveBtn" onclick="saveStatus()">Save Status</button>
+      <span class="msg" id="statusMsg" style="font-size:12px"></span>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+
+  <div class="config-banner" id="configBanner">
+    ⚠️ <strong>Setup needed:</strong> Paste your Google Apps Script URL in <a onclick="switchTab('settings')">Settings</a> to connect Google Sheets.
+  </div>
+
+  <!-- STATS ROW 1 -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="label">Total Received</div>
+      <div class="value" id="statTotal">—</div>
+      <div class="sub">meters across all lots</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Total Assigned</div>
+      <div class="value" id="statAssigned">—</div>
+      <div class="sub" id="statAssignedSub">of — received</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Meter Dispatched</div>
+      <div class="value" id="statDispatched">—</div>
+      <div class="sub">dispatched in assignments</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Meters Invoiced</div>
+      <div class="value" id="statInvoiced">—</div>
+      <div class="sub">raised / sent / paid</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Total In Stock</div>
+      <div class="value" id="statInStock">—</div>
+      <div class="sub">received − dispatched</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Last Dispatch</div>
+      <div class="value" style="font-size:16px;padding-top:6px" id="statLastDate">—</div>
+      <div class="sub" id="statLastLot"></div>
+    </div>
+  </div>
+
+  <!-- STATS ROW 2: Per-type breakdown -->
+  <div class="stats-grid" id="typeBreakdownGrid" style="margin-top:-8px;margin-bottom:24px"></div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab active" data-roles="customer,distributor,north,south,admin" onclick="switchTab('add')">➕ Add Dispatch</div>
+    <div class="tab" data-roles="customer,distributor,north,south,admin" onclick="switchTab('records')">📋 Records</div>
+    <div class="tab" data-roles="customer,distributor,north,south,admin" onclick="switchTab('assignments')">👤 Assignments</div>
+    <div class="tab" data-roles="customer,distributor,north,south,admin" onclick="switchTab('summary')">📊 Summary</div>
+    <div class="tab" data-roles="customer,distributor,north,south,admin" onclick="switchTab('expenses')">💸 Expenses</div>
+    <div class="tab" data-roles="admin,north,south" onclick="switchTab('pnl')">📈 P&amp;L</div>
+    <div class="tab" data-roles="admin,north,south" onclick="switchTab('settings')">⚙️ Settings</div>
+  </div>
+
+  <!-- TAB: ADD / EDIT -->
+  <div class="tab-panel active" id="tab-add">
+    <div class="form-card">
+      <div class="form-edit-banner hidden" id="editBanner">
+        ✏️ <strong>Editing record</strong> — make changes and click <em>Update Record</em>.
+        <button class="btn-secondary" style="padding:4px 12px;font-size:12px" onclick="cancelEdit()">Cancel Edit</button>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>Date of Dispatch *</label><input type="date" id="fDate"></div>
+        <div class="field"><label>Meter Type *</label>
+          <select id="fType"><option value="">— Select —</option></select>
+        </div>
+        <div class="field"><label>Invoice / PO No.</label><input type="text" id="fInvoice" placeholder="e.g. INV-2026-445"></div>
+        <div class="field"><label>Unit Cost (₹)</label><input type="number" id="fUnitCost" placeholder="e.g. 2500" min="0" step="0.01" oninput="calcQty()"></div>
+        <div class="field"><label>Remarks</label><input type="text" id="fRemarks" placeholder="Optional"></div>
+      </div>
+      <div class="serial-section">
+        <h4>Serial Number Range</h4>
+        <div class="serial-grid">
+          <div class="field"><label>Begin Serial No. *</label><input type="text" id="fSerialBegin" placeholder="e.g. 33001" oninput="calcQty()"></div>
+          <div class="field"><label>End Serial No. *</label><input type="text" id="fSerialEnd" placeholder="e.g. 33050" oninput="calcQty()"></div>
+          <div class="qty-display" id="qtyDisplay">0<small>meters</small></div>
+        </div>
+        <div class="serial-hint">Quantity is auto-calculated from the serial range.</div>
+        <div class="serial-error hidden" id="serialError"></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-primary" id="submitBtn" onclick="submitForm()">Submit Dispatch</button>
+        <button class="btn-secondary" onclick="clearForm()">Clear</button>
+        <span class="msg" id="formMsg"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: RECORDS -->
+  <div class="tab-panel" id="tab-records">
+    <div class="filters">
+      <div class="field"><label>Search Invoice / Serial</label><input type="text" id="searchQ" placeholder="Type to search…" oninput="applyFilters()"></div>
+      <div class="field"><label>Meter Type</label><select id="filterType" onchange="applyFilters()"><option value="">All Types</option></select></div>
+      <div class="field"><label>From Date</label><input type="date" id="filterFrom" onchange="applyFilters()"></div>
+      <div class="field"><label>To Date</label><input type="date" id="filterTo" onchange="applyFilters()"></div>
+      <button class="btn-secondary" onclick="clearFilters()">✕ Clear</button>
+      <button class="btn-secondary" onclick="exportCSV()">⬇ CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th class="sortable sorted" onclick="sortBy('date')">Dispatch Date<span class="sort-icon">↕</span></th>
+            <th class="sortable" onclick="sortBy('type')">Meter Type<span class="sort-icon">↕</span></th>
+            <th class="sortable" onclick="sortBy('qty')">Qty<span class="sort-icon">↕</span></th>
+            <th>Begin Serial</th>
+            <th>End Serial</th>
+            <th>Invoice / PO</th>
+            <th>Unit Cost</th>
+            <th>Total Value</th>
+            <th>Assigned</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="recordsBody">
+          <tr><td colspan="10" class="no-data">Loading…</td></tr>
+        </tbody>
+      </table>
+      <div class="pagination">
+        <span id="pageInfo">—</span>
+        <div class="page-btns" id="pageBtns"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: ASSIGNMENTS -->
+  <div class="tab-panel" id="tab-assignments">
+    <div class="filters">
+      <div class="field"><label>Search Customer / Serial</label><input type="text" id="aSearchQ" placeholder="Type to search…" oninput="applyAssignFilters()"></div>
+      <div class="field"><label>Meter Type</label><select id="aFilterType" onchange="applyAssignFilters()"><option value="">All Types</option></select></div>
+      <div class="field"><label>Priority</label>
+        <select id="aFilterPriority" onchange="applyAssignFilters()">
+          <option value="">All Priorities</option>
+          <option value="1">1 — Highest</option>
+          <option value="2">2</option><option value="3">3</option>
+          <option value="4">4</option><option value="5">5 — Lowest</option>
+        </select>
+      </div>
+      <button class="btn-secondary" onclick="clearAssignFilters()">✕ Clear</button>
+      <button class="btn-secondary" onclick="exportAssignCSV()">⬇ CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Pri.</th>
+            <th>Company</th>
+            <th>Customer</th>
+            <th>Contact</th>
+            <th>Type</th>
+            <th>Begin Serial</th>
+            <th>End Serial</th>
+            <th>Qty</th>
+            <th>Assigned</th>
+            <th>💰 Invoice</th>
+            <th>Invoices</th>
+            <th>Total / Recd / Bal</th>
+            <th>🚚 Dispatch</th>
+            <th>📦 Delivery</th>
+            <th>Receipt</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="assignmentsBody">
+          <tr><td colspan="17" class="no-data">Loading…</td></tr>
+        </tbody>
+      </table>
+      <div class="pagination">
+        <span id="aPageInfo">—</span>
+        <div class="page-btns" id="aPagBtns"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: SUMMARY -->
+  <div class="tab-panel" id="tab-summary">
+    <div class="summary-grid">
+      <div class="summary-card"><h3>By Meter Type</h3>
+        <table class="summary-table"><thead><tr><th>Type</th><th>Dispatched</th><th>Assigned</th><th>Available</th></tr></thead>
+        <tbody id="summaryByType"><tr><td colspan="4" class="no-data">Loading…</td></tr></tbody></table>
+      </div>
+      <div class="summary-card"><h3>By Lot</h3>
+        <table class="summary-table"><thead><tr><th>Lot No.</th><th>Date</th><th>Dispatched</th><th>Assigned</th></tr></thead>
+        <tbody id="summaryByLot"><tr><td colspan="4" class="no-data">Loading…</td></tr></tbody></table>
+      </div>
+      <div class="summary-card"><h3>By Customer</h3>
+        <table class="summary-table"><thead><tr><th>Customer</th><th>Qty Assigned</th><th>Lots</th></tr></thead>
+        <tbody id="summaryByCustomer"><tr><td colspan="3" class="no-data">Loading…</td></tr></tbody></table>
+      </div>
+      <div class="summary-card"><h3>Monthly Dispatches</h3>
+        <table class="summary-table"><thead><tr><th>Month</th><th>Dispatched</th><th>Assigned</th></tr></thead>
+        <tbody id="summaryByMonth"><tr><td colspan="3" class="no-data">Loading…</td></tr></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: EXPENSES -->
+  <div class="tab-panel" id="tab-expenses">
+    <div class="form-card" style="margin-bottom:20px">
+      <div class="form-edit-banner hidden" id="expenseEditBanner">
+        ✏️ <strong>Editing expense</strong> — make changes and click <em>Update Expense</em>.
+        <button class="btn-secondary" style="padding:4px 12px;font-size:12px" onclick="cancelExpenseEdit()">Cancel Edit</button>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>Date *</label><input type="date" id="eDate" onchange="updateLinkAllCount()"></div>
+        <div class="field"><label>Category *</label>
+          <input type="text" id="eCategory" list="expenseCategoryList" placeholder="e.g. Courier Charges" autocomplete="off">
+          <datalist id="expenseCategoryList"></datalist>
+        </div>
+        <div class="field"><label>Amount (₹) *</label><input type="number" id="eAmount" min="0" step="0.01" placeholder="0.00"></div>
+        <div class="field"><label>Paid To / Vendor</label><input type="text" id="ePaidTo" placeholder="e.g. Blue Dart, Driver name"></div>
+        <div class="field full">
+          <label>Linked Assignment</label>
+          <div class="assign-link-mode">
+            <label><input type="radio" name="eLinkMode" value="none" checked onchange="onLinkModeChange()"> None</label>
+            <label><input type="radio" name="eLinkMode" value="single" onchange="onLinkModeChange()"> Single</label>
+            <label><input type="radio" name="eLinkMode" value="multi" onchange="onLinkModeChange()"> Multiple (split equally)</label>
+            <label><input type="radio" name="eLinkMode" value="all" onchange="onLinkModeChange()"> All assignments up to date</label>
+          </div>
+          <div id="eLinkSingle" class="hidden">
+            <select id="eAssignment"><option value="">— Select assignment —</option></select>
+          </div>
+          <div id="eLinkMulti" class="hidden">
+            <div class="multi-assign-search"><input type="text" id="eMultiSearch" placeholder="Search assignments…" oninput="filterMultiAssignList(this.value)"></div>
+            <div id="eMultiAssignList" class="multi-assign-list"></div>
+            <div id="eMultiAssignCount" style="font-size:11px;color:var(--muted);margin-top:4px">0 selected — cost will be split equally</div>
+          </div>
+          <div id="eLinkAll" class="hidden">
+            <div style="font-size:12px;color:var(--muted);padding:6px 0">Cost split equally across <strong id="eLinkAllCount">—</strong> assignments with assigned date ≤ expense date.</div>
+          </div>
+        </div>
+        <div class="field full"><label>Description / Remarks</label><input type="text" id="eDescription" placeholder="Optional notes"></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-primary" id="expenseSubmitBtn" onclick="submitExpense()">Add Expense</button>
+        <button class="btn-secondary" onclick="clearExpenseForm()">Clear</button>
+        <span class="msg" id="expenseMsg"></span>
+      </div>
+      <div class="settings-hint" style="margin-top:10px">Type a new category to add it — it'll be remembered and suggested next time. Common ones: Courier Charges, Taxi / Local Conveyance, Class C Items, Manpower Cost, Office Supplies, Miscellaneous.</div>
+    </div>
+
+    <div class="stats-grid" id="expenseStatsGrid" style="margin-bottom:20px"></div>
+
+    <div class="filters">
+      <div class="field"><label>Search</label><input type="text" id="eSearchQ" placeholder="Type to search…" oninput="applyExpenseFilters()"></div>
+      <div class="field"><label>Category</label><select id="eFilterCategory" onchange="applyExpenseFilters()"><option value="">All Categories</option></select></div>
+      <div class="field"><label>From Date</label><input type="date" id="eFilterFrom" onchange="applyExpenseFilters()"></div>
+      <div class="field"><label>To Date</label><input type="date" id="eFilterTo" onchange="applyExpenseFilters()"></div>
+      <div class="field"><label>Linked Assignment</label><select id="eFilterAssignment" onchange="applyExpenseFilters()"><option value="">All</option></select></div>
+      <button class="btn-secondary" onclick="clearExpenseFilters()">✕ Clear</button>
+      <button class="btn-secondary" onclick="exportExpenseCSV()">⬇ CSV</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th class="sortable sorted" onclick="sortExpensesBy('date')">Date<span class="sort-icon">↕</span></th>
+            <th class="sortable" onclick="sortExpensesBy('category')">Category<span class="sort-icon">↕</span></th>
+            <th>Description</th>
+            <th>Paid To</th>
+            <th>Linked To</th>
+            <th class="sortable" onclick="sortExpensesBy('amount')">Amount<span class="sort-icon">↕</span></th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="expensesBody">
+          <tr><td colspan="8" class="no-data">Loading…</td></tr>
+        </tbody>
+      </table>
+      <div class="pagination">
+        <span id="expensePageInfo">—</span>
+        <div class="page-btns" id="expensePageBtns"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB: P&L -->
+  <div class="tab-panel" id="tab-pnl">
+    <div class="filters">
+      <div class="field"><label>From Date</label><input type="date" id="pFilterFrom" onchange="applyPnlFilters()"></div>
+      <div class="field"><label>To Date</label><input type="date" id="pFilterTo" onchange="applyPnlFilters()"></div>
+      <div class="field"><label>Customer</label><select id="pFilterCustomer" onchange="applyPnlFilters()"><option value="">All Customers</option></select></div>
+      <div class="field"><label>Meter Type</label><select id="pFilterType" onchange="applyPnlFilters()"><option value="">All Types</option></select></div>
+      <button class="btn-secondary" onclick="clearPnlFilters()">✕ Clear</button>
+    </div>
+
+    <div class="stats-grid" id="pnlStatsGrid" style="margin-bottom:10px"></div>
+    <div class="pnl-section-title" style="margin:4px 0 10px">💳 Total Payable &amp; Collections</div>
+    <div class="stats-grid" id="pnlPayGrid" style="margin-bottom:14px"></div>
+    <div class="settings-hint" style="margin-bottom:20px">Meter cost = dispatch unit cost × quantity dispatched/assigned. Revenue = invoice base amount (excl. tax). Base Amount = sum of invoice line amounts; GST = 18% per line (editable); Net Amount = Base + GST. Balance = Net Amount − Payment Received.</div>
+
+    <div class="pnl-section-title">P&amp;L by Assignment</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Customer</th>
+            <th>Type</th>
+            <th>Serials</th>
+            <th>Qty</th>
+            <th>Unit Cost</th>
+            <th>Meter Cost</th>
+            <th>Other Costs</th>
+            <th>Total Cost</th>
+            <th>Revenue</th>
+            <th>Payment</th>
+            <th>Profit</th>
+            <th>Margin</th>
+          </tr>
+        </thead>
+        <tbody id="pnlAssignBody">
+          <tr><td colspan="13" class="no-data">Loading…</td></tr>
+        </tbody>
+      </table>
+      <div class="pagination">
+        <span id="pnlAssignPageInfo">—</span>
+        <div class="page-btns" id="pnlAssignPageBtns"></div>
+      </div>
+    </div>
+    <div class="form-actions" style="margin-top:8px">
+      <button class="btn-secondary" onclick="exportPnlAssignCSV()">⬇ CSV (By Assignment)</button>
+    </div>
+
+    <div class="pnl-section-title">P&amp;L by Dispatch / Lot</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Dispatch Date</th>
+            <th>Type</th>
+            <th>Qty Received</th>
+            <th>Unit Cost</th>
+            <th>Qty Dispatched</th>
+            <th>Meter Cost</th>
+            <th>Other Costs</th>
+            <th>Total Cost</th>
+            <th>Revenue</th>
+            <th>Profit</th>
+            <th>Margin</th>
+          </tr>
+        </thead>
+        <tbody id="pnlDispatchBody">
+          <tr><td colspan="12" class="no-data">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="form-actions" style="margin-top:8px">
+      <button class="btn-secondary" onclick="exportPnlDispatchCSV()">⬇ CSV (By Dispatch)</button>
+    </div>
+  </div>
+
+  <!-- TAB: SETTINGS -->
+  <div class="tab-panel" id="tab-settings">
+    <div class="settings-card">
+      <h3>⚙️ Configuration</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div class="settings-section">
+          <label>🔷 North Region — Apps Script URL</label>
+          <input type="text" id="settingsUrlNorth" placeholder="https://script.google.com/macros/s/NORTH_ID/exec">
+          <div class="settings-hint">Paste the North distributor's deployed Web App URL here.</div>
+        </div>
+        <div class="settings-section">
+          <label>🔶 South Region — Apps Script URL</label>
+          <input type="text" id="settingsUrlSouth" placeholder="https://script.google.com/macros/s/SOUTH_ID/exec">
+          <div class="settings-hint">Paste the South distributor's deployed Web App URL here.</div>
+        </div>
+      </div>
+      <div class="settings-section">
+        <label>Meter Types (one per line)</label>
+        <textarea id="settingsMeterTypes" placeholder="LTCT&#10;HTCT 0.2&#10;HTCT 0.5&#10;3P Whole Current 1.0&#10;1P 1.0"></textarea>
+      </div>
+      <hr class="sep" style="margin:18px 0">
+      <h3>🔗 Lead Tracker Integration</h3>
+      <div class="settings-section">
+        <label>Lead Tracker Google Sheet ID</label>
+        <input type="text" id="settingsLeadSheetId" placeholder="Paste the Sheet ID from the lead tracker URL">
+        <div class="settings-hint">Found in the lead tracker URL: docs.google.com/spreadsheets/d/<strong>SHEET_ID</strong>/edit</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="settings-section">
+          <label>Sheet Tab Name</label>
+          <input type="text" id="settingsLeadTab" placeholder="Sheet1">
+          <div class="settings-hint">Name of the tab containing leads (default: Sheet1)</div>
+        </div>
+        <div class="settings-section" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end">
+          <div>
+            <label>Company Column #</label>
+            <input type="number" id="settingsLeadCompanyCol" placeholder="1" min="0" style="width:100%">
+          </div>
+          <div>
+            <label>Contact Column #</label>
+            <input type="number" id="settingsLeadContactCol" placeholder="2" min="0" style="width:100%">
+          </div>
+          <div>
+            <label>Phone Column #</label>
+            <input type="number" id="settingsLeadPhoneCol" placeholder="3" min="0" style="width:100%">
+          </div>
+        </div>
+      </div>
+      <div class="settings-hint" style="margin-bottom:10px">Column numbers are 1-based (A=1, B=2…). Set to 0 to omit. After saving, also update the matching constants in <strong>meter-tracker-Code.gs</strong> and redeploy.</div>
+      <button class="btn-primary" onclick="saveSettings()">Save Settings</button>
+      <span class="msg" id="settingsMsg" style="margin-left:10px"></span>
+      <hr class="sep">
+      <h3>📋 Setup Guide</h3>
+      <ol style="padding-left:18px;line-height:2.3;font-size:13px">
+        <li>Open <strong>Google Sheets</strong> → create a new spreadsheet</li>
+        <li>Go to <strong>Extensions → Apps Script</strong></li>
+        <li>Delete default code, paste the entire <strong>meter-tracker-Code.gs</strong> content</li>
+        <li>Click <strong>Deploy → New deployment → Web app</strong></li>
+        <li>Execute as: <em>Me</em> | Who has access: <em>Anyone</em> → <strong>Deploy</strong></li>
+        <li>Copy the Web App URL, paste above, click <strong>Save Settings</strong></li>
+        <li>Two sheets (<code>Receipts</code> and <code>Assignments</code>) are created automatically</li>
+      </ol>
+      <hr class="sep">
+      <h3>👥 User Accounts &amp; Roles</h3>
+      <div class="settings-hint" style="margin-bottom:10px">
+        A <strong>Users</strong> sheet is created automatically with columns: <code>Username, Password, Role, Display Name</code>.
+        A default account <code>admin / admin123</code> is seeded — sign in with it and change the password right away by editing that row.
+        Add one row per person; <strong>Role</strong> must be one of the values below.<br><br>
+        <strong>north</strong> — 🔷 Auto-opens North region: Add Dispatch, Records, Assignments, Summary, Expenses<br>
+        <strong>south</strong> — 🔶 Auto-opens South region: Add Dispatch, Records, Assignments, Summary, Expenses<br>
+        <strong>customer</strong> — Region selector on login, then: Add Dispatch, Records, Assignments, Summary, Expenses<br>
+        <strong>distributor</strong> — Same as customer (legacy role, kept for backward compatibility)<br>
+        <strong>admin</strong> — Region selector + full access incl. P&amp;L, Settings, and Switch Region button
+      </div>
+    </div>
+  </div>
+
+</div>
+</div><!-- /appRoot -->
+
+<script>
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let allRecords     = [];
+let allAssignments = [];
+let allCompanies   = [];
+let allCustomers   = [];
+let filteredRecords     = [];
+let filteredAssignments = [];
+let currentPage  = 1;
+let aCurrentPage = 1;
+const PAGE_SIZE  = 25;
+let sortCol = 'date', sortDir = -1;
+let editRowIndex = null;
+let pendingDeleteRow = null;
+let activeAssignRowIndex = null; // record row being assigned
+let editAssignRowIndex = null; // assignment row being edited (core fields), null = creating new
+let currentUser   = null; // { username, role, name }
+let currentRegion = null; // 'north' | 'south'
+let pendingRegionSession = null; // session awaiting region selection
+
+// Returns the GAS URL for the active region (with backward-compat fallback to legacy gasUrl key)
+function getActiveGasUrl() {
+  const key = currentRegion === 'south' ? 'gasUrlSouth' : 'gasUrlNorth';
+  return localStorage.getItem(key) || getActiveGasUrl() || '';
+}
+// For login: always try North first (it hosts the Users sheet), then South, then legacy
+function getLoginGasUrl() {
+  return localStorage.getItem('gasUrlNorth') || getActiveGasUrl() ||
+         localStorage.getItem('gasUrlSouth') || '';
+}
+
+// ─── EXPENSES STATE ──────────────────────────────────────────────────────────
+let allExpenses      = [];
+let filteredExpenses = [];
+let eCurrentPage = 1;
+let eSortCol = 'date', eSortDir = -1;
+let editExpenseRowIndex = null;
+const DEFAULT_EXPENSE_CATEGORIES = ['Courier Charges','Taxi / Local Conveyance','Class C Items','Manpower Cost','Office Supplies','Miscellaneous'];
+const ECAT_COLORS=['badge-blue','badge-green','badge-orange','badge-purple','badge-cyan','badge-gray'];
+const ecatColorMap={}; let ecatColorIdx=0;
+function expenseCategoryColor(c){if(!ecatColorMap[c])ecatColorMap[c]=ECAT_COLORS[ecatColorIdx++%ECAT_COLORS.length];return ecatColorMap[c];}
+
+// ─── P&L STATE ───────────────────────────────────────────────────────────────
+let filteredPnlAssign   = [];
+let filteredPnlDispatch = [];
+let pnlAssignPage = 1;
+
+// ─── SETTINGS ────────────────────────────────────────────────────────────────
+function loadSettings() {
+  const urlN  = localStorage.getItem('gasUrlNorth') || localStorage.getItem('gasUrl') || '';
+  const urlS  = localStorage.getItem('gasUrlSouth') || '';
+  const types = localStorage.getItem('meterTypes') || 'LTCT\nHTCT 0.2\nHTCT 0.5\n3P Whole Current 1.0\n1P 1.0';
+  document.getElementById('settingsUrlNorth').value = urlN;
+  document.getElementById('settingsUrlSouth').value = urlS;
+  document.getElementById('settingsMeterTypes').value = types;
+  document.getElementById('settingsLeadSheetId').value    = localStorage.getItem('leadSheetId') || '';
+  document.getElementById('settingsLeadTab').value        = localStorage.getItem('leadSheetTab') || 'Sheet1';
+  document.getElementById('settingsLeadCompanyCol').value = localStorage.getItem('leadCompanyCol') || '1';
+  document.getElementById('settingsLeadContactCol').value = localStorage.getItem('leadContactCol') || '2';
+  document.getElementById('settingsLeadPhoneCol').value   = localStorage.getItem('leadPhoneCol') || '3';
+  document.getElementById('configBanner').classList.toggle('hidden', !!getActiveGasUrl());
+  populateMeterTypeDropdowns(types);
+}
+
+function saveSettings() {
+  const urlN  = document.getElementById('settingsUrlNorth').value.trim();
+  const urlS  = document.getElementById('settingsUrlSouth').value.trim();
+  const types = document.getElementById('settingsMeterTypes').value.trim();
+  localStorage.setItem('gasUrlNorth', urlN);
+  localStorage.setItem('gasUrlSouth', urlS);
+  localStorage.setItem('meterTypes', types);
+  localStorage.setItem('leadSheetId',    document.getElementById('settingsLeadSheetId').value.trim());
+  localStorage.setItem('leadSheetTab',   document.getElementById('settingsLeadTab').value.trim() || 'Sheet1');
+  localStorage.setItem('leadCompanyCol', document.getElementById('settingsLeadCompanyCol').value || '1');
+  localStorage.setItem('leadContactCol', document.getElementById('settingsLeadContactCol').value || '2');
+  localStorage.setItem('leadPhoneCol',   document.getElementById('settingsLeadPhoneCol').value || '3');
+  showMsg('settingsMsg','success','Saved! Refresh data to reload customer list.');
+  setTimeout(() => document.getElementById('settingsMsg').textContent='', 3000);
+  document.getElementById('configBanner').classList.toggle('hidden', !!getActiveGasUrl());
+  populateMeterTypeDropdowns(types);
+}
+
+function populateCustomerList(customers) {
+  const seen = new Set();
+  allCustomers = (customers || []).filter(c => {
+    const key = (c.label||'').trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+let currentCustomerSuggestions = [];
+
+function renderCustomerSuggestions(list) {
+  currentCustomerSuggestions = list;
+  const box = document.getElementById('customerSuggestions');
+  if (!list.length) {
+    if (!allCustomers.length) {
+      box.innerHTML = `<div class="customer-suggestion-empty">No leads loaded — configure the Lead Tracker in Settings, or just type a customer name.</div>`;
+      box.classList.remove('hidden');
+    } else {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+    }
+    return;
+  }
+  box.innerHTML = list.map((c,i) => `<div class="customer-suggestion-item" data-idx="${i}">${(c.label||'').replace(/</g,'&lt;')}</div>`).join('');
+  box.classList.remove('hidden');
+}
+
+function onCustomerFocus() {
+  const val = document.getElementById('aCustomer').value.trim().toLowerCase();
+  const list = val ? allCustomers.filter(c => (c.label||'').toLowerCase().includes(val)) : allCustomers;
+  renderCustomerSuggestions(list.slice(0,20));
+}
+
+function onCustomerInput() {
+  const val = document.getElementById('aCustomer').value.trim();
+  const lower = val.toLowerCase();
+  const list = val ? allCustomers.filter(c => (c.label||'').toLowerCase().includes(lower)) : allCustomers;
+  renderCustomerSuggestions(list.slice(0,20));
+
+  const exact = allCustomers.find(c => (c.label||'').toLowerCase() === lower);
+  document.getElementById('aContactName').value = exact ? (exact.contact || '') : '';
+  document.getElementById('aContactNo').value   = exact ? (exact.phone   || '') : '';
+}
+
+function selectCustomerSuggestion(idx) {
+  const c = currentCustomerSuggestions[idx];
+  if (!c) return;
+  document.getElementById('aCustomer').value    = c.label   || '';
+  document.getElementById('aContactName').value = c.contact || '';
+  document.getElementById('aContactNo').value   = c.phone   || '';
+  const box = document.getElementById('customerSuggestions');
+  box.classList.add('hidden');
+  box.innerHTML = '';
+}
+
+document.addEventListener('click', (e) => {
+  const box   = document.getElementById('customerSuggestions');
+  const input = document.getElementById('aCustomer');
+  if (!box || !input) return;
+  if (e.target === input) return;
+  if (box.contains(e.target)) {
+    const item = e.target.closest('.customer-suggestion-item');
+    if (item) selectCustomerSuggestion(parseInt(item.dataset.idx, 10));
+    return;
+  }
+  box.classList.add('hidden');
+});
+
+// ─── COMPANY AUTOCOMPLETE & ADD ───────────────────────────────────────────────
+function onCompanyFocus() { onCompanyInput(); }
+
+function onCompanyInput() {
+  const val  = document.getElementById('aCompanyName').value.trim().toLowerCase();
+  const box  = document.getElementById('companySuggestions');
+  const list = val
+    ? allCompanies.filter(c=>(c.company_name||'').toLowerCase().includes(val))
+    : allCompanies.slice(0, 30);
+  box.innerHTML = list.map((c,i)=>`
+    <div class="customer-suggestion-item" data-cidx="${i}">
+      <strong>${(c.company_name||'').replace(/</g,'&lt;')}</strong>
+      ${c.contact_name?`<span style="font-size:11px;color:var(--muted)"> · ${c.contact_name}</span>`:''}
+    </div>`).join('') +
+    `<div class="customer-suggestion-item" style="color:var(--primary);border-top:1px solid var(--border);font-style:italic" onclick="showAddCompany('${val.replace(/'/g,'\\\'')}')" onmousedown="event.preventDefault()">➕ Add new company${val?' "'+val+'"':''}</div>`;
+  box.classList.toggle('hidden', !list.length && !val);
+  if (!list.length && !val) box.classList.add('hidden');
+  else box.classList.remove('hidden');
+  // attach click handlers
+  box.querySelectorAll('[data-cidx]').forEach(el => {
+    el.onmousedown = (e) => { e.preventDefault(); selectCompany(list[parseInt(el.dataset.cidx)]); };
+  });
+}
+
+function selectCompany(c) {
+  document.getElementById('aCompanyName').value  = c.company_name  || '';
+  document.getElementById('aContactName').value  = c.contact_name  || '';
+  document.getElementById('aContactNo').value    = c.contact_no    || '';
+  document.getElementById('companySuggestions').classList.add('hidden');
+}
+
+function showAddCompany(prefill) {
+  document.getElementById('companySuggestions').classList.add('hidden');
+  document.getElementById('addCompanyWrap').style.display = 'block';
+  if (prefill) document.getElementById('ncCompanyName').value = prefill;
+  document.getElementById('ncCompanyName').focus();
+}
+
+function hideAddCompany() {
+  document.getElementById('addCompanyWrap').style.display = 'none';
+  ['ncCompanyName','ncContactName','ncContactNo','ncEmail','ncGst'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('ncMsg').textContent=''; document.getElementById('ncMsg').className='msg';
+}
+
+async function saveNewCompany() {
+  const url  = getActiveGasUrl()||'';
+  const name = document.getElementById('ncCompanyName').value.trim();
+  const msg  = document.getElementById('ncMsg');
+  if (!name) { msg.className='msg error'; msg.textContent='Company name required.'; return; }
+  if (!url)  { msg.className='msg error'; msg.textContent='No URL configured.'; return; }
+
+  const payload = {
+    action:       'addCompany',
+    company_name: name,
+    contact_name: document.getElementById('ncContactName').value.trim(),
+    contact_no:   document.getElementById('ncContactNo').value.trim(),
+    email:        document.getElementById('ncEmail').value.trim(),
+    gst_no:       document.getElementById('ncGst').value.trim()
+  };
+
+  const btn = document.getElementById('ncSaveBtn');
+  btn.disabled=true; btn.textContent='Saving…';
+  try {
+    await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload), mode:'no-cors' });
+    // Optimistically add to local list and select it
+    const newCo = {...payload, _cRowIndex: Date.now()};
+    allCompanies.push(newCo);
+    selectCompany(newCo);
+    hideAddCompany();
+  } catch(e) {
+    msg.className='msg error'; msg.textContent='Save failed — check connection.';
+  } finally {
+    btn.disabled=false; btn.textContent='Save Company';
+  }
+}
+
+function populateMeterTypeDropdowns(typesStr) {
+  const types = typesStr.split('\n').map(t => t.trim()).filter(Boolean);
+  ['fType','filterType','aFilterType'].forEach(id => {
+    const el = document.getElementById(id);
+    const cur = el.value;
+    el.innerHTML = id === 'fType' ? '<option value="">— Select —</option>' : '<option value="">All Types</option>';
+    types.forEach(t => { const o = document.createElement('option'); o.value=t; o.textContent=t; el.appendChild(o); });
+    if (cur) el.value = cur;
+  });
+}
+
+// ─── SERIAL / QTY HELPERS ────────────────────────────────────────────────────
+function extractNum(s) {
+  const m = String(s).match(/(\d+)\D*$/);
+  return m ? parseInt(m[1], 10) : NaN;
+}
+
+function calcQty() {
+  const b = document.getElementById('fSerialBegin').value.trim();
+  const e = document.getElementById('fSerialEnd').value.trim();
+  const errEl = document.getElementById('serialError');
+  errEl.classList.add('hidden');
+  const unitCost = parseFloat(document.getElementById('fUnitCost').value)||0;
+  if (!b || !e) { document.getElementById('qtyDisplay').innerHTML='0<small>meters</small>'; return 0; }
+  const nb = extractNum(b), ne = extractNum(e);
+  if (isNaN(nb)||isNaN(ne)) { errEl.textContent='Cannot extract numbers from serials.'; errEl.classList.remove('hidden'); return 0; }
+  if (ne < nb) { errEl.textContent='End serial must be ≥ Begin serial.'; errEl.classList.remove('hidden'); return 0; }
+  const qty = ne - nb + 1;
+  let html = qty.toLocaleString()+'<small>meters</small>';
+  if (unitCost>0) html += `<small>₹${Math.round(qty*unitCost).toLocaleString('en-IN')} total</small>`;
+  document.getElementById('qtyDisplay').innerHTML = html;
+  return qty;
+}
+
+// ─── LOAD DATA ────────────────────────────────────────────────────────────────
+async function loadData() {
+  const url = getActiveGasUrl() || '';
+  setSyncStatus('Syncing…');
+  if (!url) { setSyncStatus('Not connected'); updateAll([], []); return; }
+  try {
+    const res  = await fetch(url + '?action=get', { mode: 'cors' });
+    const json = await res.json();
+    allRecords     = (json.records     || []).map((r, i) => ({ ...r, _rowIndex: r._rowIndex || (i + 2) }));
+    allAssignments = (json.assignments || []).map((a, i) => ({ ...a, _aRowIndex: a._aRowIndex || (i + 2) }));
+    allExpenses    = (json.expenses    || []).map((x, i) => ({ ...x, _eRowIndex: x._eRowIndex || (i + 2) }));
+    allCompanies = (json.companies || []).map((c,i)=>({...c, _cRowIndex: c._cRowIndex||(i+2)}));
+    populateCustomerList(json.customers || []);
+    setSyncStatus('Last synced: ' + new Date().toLocaleTimeString());
+    updateAll(allRecords, allAssignments);
+    updateFilterDropdowns();
+    populateExpenseCategoryList();
+    populateExpenseAssignmentDropdown();
+    applyExpenseFilters();
+    updateExpenseStats();
+    populatePnlFilters();
+    applyPnlFilters();
+  } catch(e) {
+    setSyncStatus('Sync error — check URL in Settings');
+    updateAll([], []);
+  }
+}
+
+function setSyncStatus(m) { document.getElementById('syncStatus').textContent = m; }
+
+// ─── MAIN UPDATE ─────────────────────────────────────────────────────────────
+function updateAll(records, assignments) {
+  const totalRecv = records.reduce((s,r) => s+(parseInt(r.qty)||0), 0);
+  const totalAsgn = assignments.reduce((s,a) => s+(parseInt(a.qty_assigned)||0), 0);
+  // "Dispatched in assignments" = assignments where dispatch_status is not Pending
+  const totalDispAsgn = assignments
+    .filter(a => a.dispatch_status && a.dispatch_status !== 'Pending')
+    .reduce((s,a) => s+(parseInt(a.qty_assigned)||0), 0);
+  const types = new Set(records.map(r=>r.type).filter(Boolean)).size;
+
+  const totalInvoiced = assignments
+    .filter(a => ['Raised','Sent to Customer','Paid'].includes(a.invoice_status))
+    .reduce((s,a) => s+(parseInt(a.qty_assigned)||0), 0);
+
+  document.getElementById('statTotal').textContent      = totalRecv.toLocaleString();
+  document.getElementById('statAssigned').textContent   = totalAsgn.toLocaleString();
+  document.getElementById('statAssignedSub').textContent = `of ${totalRecv.toLocaleString()} received`;
+  document.getElementById('statDispatched').textContent = totalDispAsgn.toLocaleString();
+  document.getElementById('statInvoiced').textContent   = totalInvoiced.toLocaleString();
+  document.getElementById('statInStock').textContent    = (totalRecv - totalDispAsgn).toLocaleString();
+
+  // Per-type breakdown cards
+  const byType = {};
+  records.forEach(r => {
+    if (!r.type) return;
+    if (!byType[r.type]) byType[r.type] = { recv: 0, asgn: 0, disp: 0 };
+    byType[r.type].recv += parseInt(r.qty)||0;
+  });
+  assignments.forEach(a => {
+    if (!a.type) return;
+    if (!byType[a.type]) byType[a.type] = { recv: 0, asgn: 0, disp: 0 };
+    byType[a.type].asgn += parseInt(a.qty_assigned)||0;
+    if (a.dispatch_status && a.dispatch_status !== 'Pending')
+      byType[a.type].disp += parseInt(a.qty_assigned)||0;
+  });
+  const COLORS = ['#1a5276','#1e8449','#784212','#6c3483','#0e6655','#7d6608'];
+  let ci = 0;
+  document.getElementById('typeBreakdownGrid').innerHTML = Object.entries(byType).map(([type, v]) => {
+    const color = COLORS[ci++ % COLORS.length];
+    const avail   = v.recv - v.asgn;
+    const inStock = v.recv - v.disp;
+    return `<div class="stat-card" style="border-top:3px solid ${color}">
+      <div class="label" style="color:${color};font-weight:700">${type}</div>
+      <div class="value" style="color:${color}">${v.recv.toLocaleString()}</div>
+      <div style="display:flex;justify-content:center;gap:10px;margin-top:6px;font-size:11px;color:var(--muted);flex-wrap:wrap">
+        <span>Asgn: <strong style="color:var(--text)">${v.asgn}</strong></span>
+        <span>Avail: <strong style="color:${avail>0?'#27ae60':'#e74c3c'}">${avail}</strong></span>
+        <span>Disp: <strong style="color:var(--text)">${v.disp}</strong></span>
+        <span>In Stock: <strong style="color:${inStock>0?'#2471a3':'#e74c3c'}">${inStock}</strong></span>
+      </div>
+    </div>`;
+  }).join('');
+  if (records.length) {
+    const last = [...records].sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+    document.getElementById('statLastDate').textContent = formatDate(last.date);
+    document.getElementById('statLastLot').textContent  = last.lot||'';
+  } else {
+    document.getElementById('statLastDate').textContent='—';
+    document.getElementById('statLastLot').textContent='';
+  }
+  applyFilters();
+  applyAssignFilters();
+  buildSummary(records, assignments);
+}
+
+// ─── RECORDS TABLE ────────────────────────────────────────────────────────────
+function updateFilterDropdowns() {
+  // Lot dropdowns removed — no-op kept for compatibility
+}
+
+function applyFilters() {
+  const q    = (document.getElementById('searchQ').value||'').toLowerCase();
+  const type = document.getElementById('filterType').value;
+  const from = document.getElementById('filterFrom').value;
+  const to   = document.getElementById('filterTo').value;
+  filteredRecords = allRecords.filter(r => {
+    if (type && r.type!==type) return false;
+    if (from && r.date<from)   return false;
+    if (to   && r.date>to)     return false;
+    if (q) { const h=[r.invoice,r.type,r.serial_begin,r.serial_end,r.remarks].join(' ').toLowerCase(); if (!h.includes(q)) return false; }
+    return true;
+  });
+  sortRecords(); currentPage=1; renderTable();
+}
+
+function clearFilters() {
+  ['searchQ','filterFrom','filterTo'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('filterType').value='';
+  applyFilters();
+}
+
+function sortBy(col) { sortDir=(sortCol===col)?sortDir*-1:-1; sortCol=col; sortRecords(); renderTable(); }
+function sortRecords() {
+  filteredRecords.sort((a,b)=>{
+    let va=a[sortCol]||'', vb=b[sortCol]||'';
+    if (sortCol==='qty'){va=parseInt(va)||0;vb=parseInt(vb)||0;}
+    return (va<vb?-1:va>vb?1:0)*sortDir;
+  });
+}
+
+const TYPE_COLORS=['badge-blue','badge-green','badge-orange','badge-purple','badge-cyan','badge-gray'];
+const tColorMap={}; let tColorIdx=0;
+function typeColor(t){if(!tColorMap[t])tColorMap[t]=TYPE_COLORS[tColorIdx++%TYPE_COLORS.length];return tColorMap[t];}
+
+function assignedForRecord(rowIndex) {
+  return allAssignments.filter(a=>String(a.dispatch_row_index)===String(rowIndex));
+}
+function assignedQtyForRecord(rowIndex) {
+  return assignedForRecord(rowIndex).reduce((s,a)=>s+(parseInt(a.qty_assigned)||0),0);
+}
+
+function renderTable() {
+  const tbody = document.getElementById('recordsBody');
+  const start = (currentPage-1)*PAGE_SIZE;
+  const page  = filteredRecords.slice(start, start+PAGE_SIZE);
+  if (!filteredRecords.length) {
+    tbody.innerHTML=`<tr><td colspan="10" class="no-data">No records found.</td></tr>`;
+    document.getElementById('pageInfo').textContent='0 records';
+    document.getElementById('pageBtns').innerHTML=''; return;
+  }
+  tbody.innerHTML = page.map((r,i) => {
+    const qty      = parseInt(r.qty)||0;
+    const assigned = assignedQtyForRecord(r._rowIndex);
+    const avail    = qty - assigned;
+    const pct      = qty ? Math.round((assigned/qty)*100) : 0;
+    const pillClass = assigned===0?'assign-none':assigned>=qty?'assign-full':'assign-partial';
+    const barColor  = assigned>=qty?'#2ecc71':assigned>0?'#f39c12':'#ccc';
+    const unitCost  = parseFloat(r.unit_cost)||0;
+    return `<tr>
+      <td style="color:var(--muted);font-size:12px">${start+i+1}</td>
+      <td>${formatDate(r.date)}</td>
+      <td><span class="badge ${typeColor(r.type)}">${r.type||'—'}</span></td>
+      <td><strong>${qty}</strong></td>
+      <td class="serial-range">${r.serial_begin||'—'}</td>
+      <td class="serial-range">${r.serial_end||'—'}</td>
+      <td style="font-size:12px">${r.invoice||'—'}</td>
+      <td style="font-size:12px">${unitCost?'₹'+unitCost.toLocaleString('en-IN'):'—'}</td>
+      <td style="font-size:12px">${unitCost?'₹'+Math.round(unitCost*qty).toLocaleString('en-IN'):'—'}</td>
+      <td>
+        <span class="assign-pill ${pillClass}" onclick="openAssignModal(${r._rowIndex})" title="Click to manage assignments">
+          <span class="mini-bar"><span class="mini-bar-fill" style="width:${pct}%;background:${barColor}"></span></span>
+          ${assigned}/${qty}
+        </span>
+      </td>
+      <td>
+        <div class="action-btns">
+          <button class="act-btn act-assign" onclick="openAssignModal(${r._rowIndex})">👤</button>
+          <button class="act-btn act-edit"   onclick="editRecord(${r._rowIndex})">✏️</button>
+          <button class="act-btn act-dupe"   onclick="duplicateRecord(${r._rowIndex})">⧉</button>
+          <button class="act-btn act-del"    onclick="deleteRecord(${r._rowIndex})">🗑</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  renderPagination('pageInfo','pageBtns', currentPage, filteredRecords.length, p=>{currentPage=p;renderTable();});
+}
+
+// ─── ASSIGNMENTS TABLE ───────────────────────────────────────────────────────
+function applyAssignFilters() {
+  const q    = (document.getElementById('aSearchQ').value||'').toLowerCase();
+  const type = document.getElementById('aFilterType').value;
+  const pri  = document.getElementById('aFilterPriority').value;
+  filteredAssignments = allAssignments.filter(a => {
+    if (type && a.type!==type) return false;
+    if (pri  && String(a.priority)!==pri) return false;
+    if (q) { const h=[a.customer,a.type,a.serial_begin,a.serial_end].join(' ').toLowerCase(); if (!h.includes(q)) return false; }
+    return true;
+  });
+  aCurrentPage=1; renderAssignmentsTable();
+}
+
+function clearAssignFilters() {
+  ['aSearchQ'].forEach(id=>document.getElementById(id).value='');
+  ['aFilterType','aFilterPriority'].forEach(id=>document.getElementById(id).value='');
+  applyAssignFilters();
+}
+
+function billableLinesHtml(a) {
+  let lines = [];
+  try { lines = a.billable_lines ? JSON.parse(a.billable_lines) : []; } catch(e) {}
+  // fallback to legacy single invoice fields
+  if (!lines.length && (a.invoice_no || a.invoice_amount)) {
+    lines = [{ category:'Delivery', invoice_no: a.invoice_no||'', amount: a.invoice_amount||'' }];
+  }
+  const visible = lines.filter(l => l.invoice_no || l.amount);
+  if (!visible.length) return '—';
+  return visible.map(l => {
+    const cat   = l.category ? `<span style="font-size:10px;color:var(--muted);display:block">${l.category}</span>` : '';
+    const invno = l.invoice_no ? `<span style="font-family:monospace">${l.invoice_no}</span>` : '';
+    const amt   = l.amount ? `<span style="color:var(--primary);font-weight:600"> ₹${Number(l.amount).toLocaleString('en-IN')}</span>` : '';
+    return `<div style="font-size:11px;white-space:nowrap;line-height:1.6">${cat}${invno}${amt}</div>`;
+  }).join('');
+}
+
+function renderAssignmentsTable() {
+  const tbody = document.getElementById('assignmentsBody');
+  const start = (aCurrentPage-1)*PAGE_SIZE;
+  const page  = filteredAssignments.slice(start, start+PAGE_SIZE);
+  if (!filteredAssignments.length) {
+    tbody.innerHTML=`<tr><td colspan="17" class="no-data">No assignments yet. Click 👤 on any record to assign meters.</td></tr>`;
+    document.getElementById('aPageInfo').textContent='0 assignments';
+    document.getElementById('aPagBtns').innerHTML=''; return;
+  }
+  tbody.innerHTML = page.map((a,i) => {
+    const p = parseInt(a.priority)||1;
+    const pClass = p===1?'p1':p===2?'p2':p===3?'p3':'';
+    return `<tr>
+      <td style="color:var(--muted);font-size:12px">${start+i+1}</td>
+      <td><span class="priority-badge ${pClass}">${p}</span></td>
+      <td style="font-size:12px;font-weight:600">${a.company_name||'—'}</td>
+      <td><strong>${a.customer||'—'}</strong></td>
+      <td style="font-size:11px">${a.contact_name||'—'}${a.contact_no?`<div style="color:var(--muted)">${a.contact_no}</div>`:''}</td>
+      <td><span class="badge ${typeColor(a.type)}">${a.type||'—'}</span></td>
+      <td class="serial-range">${a.serial_begin||'—'}</td>
+      <td class="serial-range">${a.serial_end||'—'}</td>
+      <td><strong>${a.qty_assigned||0}</strong></td>
+      <td style="font-size:12px;color:var(--muted)">${formatDate(a.assigned_date)}</td>
+      <td>${statusBadge(a.invoice_status||'Not Raised','invoice')}</td>
+      <td>${billableLinesHtml(a)}</td>
+      <td style="font-size:12px;white-space:nowrap">${(()=>{
+        const p = paymentSummaryFor(a);
+        if (!p.net && !p.base) return '—';
+        const netStr  = '₹'+Math.round(p.net).toLocaleString('en-IN');
+        const recdStr = p.paid>0  ? `<div style="color:#1e8449;font-size:11px;margin-top:2px">✓ Recd ₹${Math.round(p.paid).toLocaleString('en-IN')}</div>` : '';
+        const balStr  = p.balance>0 ? `<div style="color:#c0392b;font-size:11px;margin-top:1px">⬤ Bal ₹${Math.round(p.balance).toLocaleString('en-IN')}</div>` : (p.paid>0&&p.balance===0?`<div style="color:#1e8449;font-size:11px;margin-top:1px">✓ Cleared</div>`:'');
+        return `<div style="font-weight:700;color:var(--primary)">${netStr}</div>${recdStr}${balStr}`;
+      })()}</td>
+      <td>${statusBadge(a.dispatch_status||'Pending','dispatch')}</td>
+      <td>${statusBadge(a.received_status||'Pending','received')}</td>
+      <td>${a.receipt_url?`<a class="receipt-link" href="${a.receipt_url}" target="_blank">📎 View</a>`:'—'}</td>
+      <td>
+        <div class="action-btns">
+          <button class="act-btn act-edit" onclick="openStatusModal(${a._aRowIndex})">📋</button>
+          <button class="act-btn act-edit" onclick="startEditAssignment(${a._aRowIndex})" title="Edit assignment">✏️</button>
+          <button class="act-btn act-del"  onclick="deleteAssignment(${a._aRowIndex})">🗑</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  renderPagination('aPageInfo','aPagBtns', aCurrentPage, filteredAssignments.length, p=>{aCurrentPage=p;renderAssignmentsTable();});
+}
+
+function renderPagination(infoId, btnsId, cur, total, goFn) {
+  const totalPages = Math.ceil(total/PAGE_SIZE);
+  document.getElementById(infoId).textContent =
+    total ? `Showing ${(cur-1)*PAGE_SIZE+1}–${Math.min(cur*PAGE_SIZE,total)} of ${total}` : '0 records';
+  let btns = `<button class="page-btn" onclick="(${goFn.toString()})(${cur-1})" ${cur===1?'disabled':''}>‹</button>`;
+  for (let p=Math.max(1,cur-2);p<=Math.min(totalPages,cur+2);p++)
+    btns += `<button class="page-btn ${p===cur?'active':''}" onclick="(${goFn.toString()})(${p})">${p}</button>`;
+  btns += `<button class="page-btn" onclick="(${goFn.toString()})(${cur+1})" ${cur===totalPages?'disabled':''}>›</button>`;
+  document.getElementById(btnsId).innerHTML = btns;
+}
+
+// ─── ASSIGN MODAL ─────────────────────────────────────────────────────────────
+function openAssignModal(rowIndex) {
+  const rec = allRecords.find(r=>r._rowIndex===rowIndex);
+  if (!rec) return;
+  activeAssignRowIndex = rowIndex;
+  cancelEditAssignment();
+
+  document.getElementById('aInfoType').textContent = rec.type||'—';
+  document.getElementById('aInfoQty').textContent  = rec.qty||0;
+  document.getElementById('aDate').value = today();
+
+  // Reset form
+  ['aBegin','aEnd','aCustomer','aCompanyName','aContactName','aContactNo','aRemarks'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('aPriority').value='1';
+  document.getElementById('aQtyDisplay').innerHTML='0<small>meters</small>';
+  document.getElementById('aError').textContent='';
+  document.getElementById('aAvailHint').textContent='';
+  document.getElementById('assignMsg').textContent='';
+
+  refreshAssignModal(rowIndex);
+  document.getElementById('assignModal').classList.remove('hidden');
+}
+
+function refreshAssignModal(rowIndex) {
+  const rec = allRecords.find(r=>r._rowIndex===rowIndex);
+  if (!rec) return;
+  const qty      = parseInt(rec.qty)||0;
+  const existing = assignedForRecord(rowIndex);
+  const assigned = existing.reduce((s,a)=>s+(parseInt(a.qty_assigned)||0),0);
+  const avail    = qty - assigned;
+  const pct      = qty ? (assigned/qty)*100 : 0;
+
+  document.getElementById('aInfoAssigned').textContent = assigned;
+  document.getElementById('aInfoAvail').textContent    = avail;
+  document.getElementById('aProgressFill').style.width = pct+'%';
+
+  // Suggest next available serial
+  if (avail > 0 && rec.serial_begin && rec.serial_end) {
+    const recMin = extractNum(rec.serial_begin);
+    const prefix = String(rec.serial_begin).replace(/\d+$/, '');
+    const usedNums = [];
+    existing.forEach(a => {
+      const s=extractNum(a.serial_begin), e=extractNum(a.serial_end);
+      if (!isNaN(s)&&!isNaN(e)) for(let n=s;n<=e;n++) usedNums.push(n);
+    });
+    let nextStart = recMin;
+    const recMax = extractNum(rec.serial_end);
+    for (let n=recMin;n<=recMax;n++) { if (!usedNums.includes(n)){nextStart=n;break;} }
+    document.getElementById('aAvailHint').textContent =
+      `Next available serial: ${prefix}${nextStart} — ${avail} meter(s) unassigned`;
+  }
+
+  // Render existing table
+  const tbody = document.getElementById('existingAssignBody');
+  if (!existing.length) {
+    tbody.innerHTML='<tr><td colspan="9" class="empty-assign">No assignments yet</td></tr>'; return;
+  }
+  const pn=n=>parseInt(n)||1; const pc=n=>n===1?'p1':n===2?'p2':n===3?'p3':'';
+  tbody.innerHTML = existing.sort((a,b)=>pn(a.priority)-pn(b.priority)).map(a=>`
+    <tr>
+      <td><span class="priority-badge ${pc(pn(a.priority))}">${pn(a.priority)}</span></td>
+      <td><strong>${a.customer||'—'}</strong>${(a.contact_name||a.contact_no) ? `<div style="font-size:10px;color:var(--muted);margin-top:2px">${a.contact_name||''}${a.contact_name&&a.contact_no?' · ':''}${a.contact_no||''}</div>` : ''}</td>
+      <td class="serial-range" style="font-size:11px">${a.serial_begin||'—'} – ${a.serial_end||'—'}</td>
+      <td><strong>${a.qty_assigned||0}</strong></td>
+      <td>${statusBadge(a.invoice_status||'Not Raised','invoice')}</td>
+      <td>${statusBadge(a.dispatch_status||'Pending','dispatch')}</td>
+      <td>${statusBadge(a.received_status||'Pending','received')}</td>
+      <td>${a.receipt_url ? `<a class="receipt-link" href="${a.receipt_url}" target="_blank">📎 View</a>` : '—'}</td>
+      <td>
+        <div class="action-btns">
+          <button class="act-btn act-edit" onclick="openStatusModal(${a._aRowIndex})">📋</button>
+          <button class="act-btn act-edit" onclick="startEditAssignment(${a._aRowIndex})" title="Edit assignment">✏️</button>
+          <button class="act-btn act-del"  onclick="deleteAssignment(${a._aRowIndex},true)">🗑</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+function calcAssignQty() {
+  const b = document.getElementById('aBegin').value.trim();
+  const e = document.getElementById('aEnd').value.trim();
+  const errEl = document.getElementById('aError');
+  errEl.textContent='';
+  if (!b||!e) { document.getElementById('aQtyDisplay').innerHTML='0<small>meters</small>'; return 0; }
+
+  const rec = allRecords.find(r=>r._rowIndex===activeAssignRowIndex);
+  if (!rec) return 0;
+
+  const nb=extractNum(b), ne=extractNum(e);
+  if (isNaN(nb)||isNaN(ne)) { errEl.textContent='Cannot read serial numbers.'; return 0; }
+  if (ne<nb) { errEl.textContent='End serial must be ≥ Begin serial.'; return 0; }
+
+  // Validate within record range
+  const recMin=extractNum(rec.serial_begin), recMax=extractNum(rec.serial_end);
+  if (nb<recMin||ne>recMax) {
+    errEl.textContent=`Serials must be within record range (${rec.serial_begin} – ${rec.serial_end}).`;
+    return 0;
+  }
+
+  const qty = ne-nb+1;
+  document.getElementById('aQtyDisplay').innerHTML = qty.toLocaleString()+'<small>meters</small>';
+  return qty;
+}
+
+function validateAssignment(nb, ne) {
+  const rec = allRecords.find(r=>r._rowIndex===activeAssignRowIndex);
+  if (!rec) return 'Record not found.';
+
+  const recMin=extractNum(rec.serial_begin), recMax=extractNum(rec.serial_end);
+  const recQty=parseInt(rec.qty)||0;
+  if (nb<recMin||ne>recMax)
+    return `Serials out of range. Must be within ${rec.serial_begin}–${rec.serial_end}.`;
+
+  // Check overlap with existing assignments for this record (excluding the one being edited)
+  const existing = assignedForRecord(activeAssignRowIndex)
+    .filter(a=>String(a._aRowIndex)!==String(editAssignRowIndex));
+  for (const a of existing) {
+    const es=extractNum(a.serial_begin), ee=extractNum(a.serial_end);
+    if (!isNaN(es)&&!isNaN(ee) && nb<=ee && es<=ne)
+      return `Serials ${nb}–${ne} overlap with existing assignment to "${a.customer}" (${a.serial_begin}–${a.serial_end}).`;
+  }
+
+  // Check total qty
+  const alreadyAssigned = existing.reduce((s,a)=>s+(parseInt(a.qty_assigned)||0),0);
+  const newQty = ne-nb+1;
+  if (alreadyAssigned+newQty > recQty)
+    return `This would assign ${alreadyAssigned+newQty} meters but record only has ${recQty}. Available: ${recQty-alreadyAssigned}.`;
+
+  return null; // valid
+}
+
+async function submitAssignment() {
+  const url = getActiveGasUrl()||'';
+  if (!url) { showMsg('assignMsg','error','Configure Apps Script URL in Settings.'); return; }
+
+  const rec      = allRecords.find(r=>r._rowIndex===activeAssignRowIndex);
+  const customer    = document.getElementById('aCustomer').value.trim();
+  const companyName = document.getElementById('aCompanyName').value.trim();
+  const contactName = document.getElementById('aContactName').value.trim();
+  const contactNo   = document.getElementById('aContactNo').value.trim();
+  const begin    = document.getElementById('aBegin').value.trim();
+  const end      = document.getElementById('aEnd').value.trim();
+  const priority = document.getElementById('aPriority').value;
+  const date     = document.getElementById('aDate').value;
+  const remarks  = document.getElementById('aRemarks').value.trim();
+
+  if (!customer) { document.getElementById('aError').textContent='Customer name is required.'; return; }
+  if (!begin||!end) { document.getElementById('aError').textContent='Begin and End serials are required.'; return; }
+
+  const nb=extractNum(begin), ne=extractNum(end);
+  const valErr = validateAssignment(nb, ne);
+  if (valErr) { document.getElementById('aError').textContent=valErr; return; }
+
+  const qty = ne-nb+1;
+  const btn = document.getElementById('assignSubmitBtn');
+  const isEdit = !!editAssignRowIndex;
+  btn.disabled=true; btn.innerHTML = `<span class="spinner"></span>${isEdit?'Saving…':'Assigning…'}`;
+
+  const payload = isEdit ? {
+    action: 'updateAssignmentCore',
+    aRowIndex: editAssignRowIndex,
+    customer, company_name: companyName, contact_name: contactName, contact_no: contactNo, priority,
+    serial_begin: begin, serial_end: end,
+    qty_assigned: qty, assigned_date: date, remarks
+  } : {
+    action: 'addAssignment',
+    timestamp: new Date().toISOString(),
+    dispatch_row_index: activeAssignRowIndex,
+    lot: rec.lot, type: rec.type,
+    customer, company_name: companyName, contact_name: contactName, contact_no: contactNo, priority,
+    serial_begin: begin, serial_end: end,
+    qty_assigned: qty, assigned_date: date, remarks
+  };
+
+  try {
+    await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload), mode:'no-cors' });
+    showMsg('assignMsg','success', isEdit ? `✓ Assignment updated for ${customer}` : `✓ ${qty} meters assigned to ${customer}`);
+    document.getElementById('aError').textContent='';
+    if (isEdit) {
+      cancelEditAssignment();
+    } else {
+      ['aBegin','aEnd','aCustomer','aCompanyName','aContactName','aContactNo','aRemarks'].forEach(id=>document.getElementById(id).value='');
+      document.getElementById('aQtyDisplay').innerHTML='0<small>meters</small>';
+    }
+    setTimeout(async()=>{ await loadData(); refreshAssignModal(activeAssignRowIndex); }, 1200);
+  } catch(e) {
+    document.getElementById('aError').textContent='Error: '+e.message;
+  } finally {
+    btn.disabled=false; btn.innerHTML = editAssignRowIndex ? 'Save Changes' : 'Assign Meters';
+  }
+}
+
+function startEditAssignment(aRowIndex) {
+  const a = allAssignments.find(x=>String(x._aRowIndex)===String(aRowIndex));
+  if (!a) return;
+  const rowIndex = parseInt(a.dispatch_row_index);
+
+  // Open (or refresh) the assign modal for the parent dispatch record
+  if (activeAssignRowIndex !== rowIndex || document.getElementById('assignModal').classList.contains('hidden')) {
+    openAssignModal(rowIndex);
+  }
+
+  editAssignRowIndex = aRowIndex;
+  document.getElementById('aBegin').value        = a.serial_begin||'';
+  document.getElementById('aEnd').value          = a.serial_end||'';
+  document.getElementById('aCustomer').value     = a.customer||'';
+  document.getElementById('aCompanyName').value  = a.company_name||'';
+  document.getElementById('aContactName').value  = a.contact_name||'';
+  document.getElementById('aContactNo').value    = a.contact_no||'';
+  document.getElementById('aPriority').value    = a.priority||'1';
+  document.getElementById('aDate').value        = a.assigned_date||today();
+  document.getElementById('aRemarks').value     = a.remarks||'';
+  calcAssignQty();
+  document.getElementById('aError').textContent='';
+  document.getElementById('assignFormTitle').textContent = '✏️ Edit Assignment';
+  document.getElementById('assignSubmitBtn').textContent = 'Save Changes';
+  document.getElementById('cancelEditAssignBtn').classList.remove('hidden');
+  document.querySelector('.assign-form-section').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+function cancelEditAssignment() {
+  editAssignRowIndex = null;
+  ['aBegin','aEnd','aCustomer','aCompanyName','aContactName','aContactNo','aRemarks'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('aPriority').value='1';
+  document.getElementById('aDate').value = today();
+  document.getElementById('aQtyDisplay').innerHTML='0<small>meters</small>';
+  document.getElementById('aError').textContent='';
+  document.getElementById('assignFormTitle').textContent = '➕ New Assignment';
+  document.getElementById('assignSubmitBtn').textContent = 'Assign Meters';
+  document.getElementById('cancelEditAssignBtn').classList.add('hidden');
+}
+
+async function deleteAssignment(aRowIndex, fromModal=false) {
+  if (!confirm('Delete this assignment? This cannot be undone.')) return;
+  const url = getActiveGasUrl()||'';
+  if (!url) return;
+  try {
+    await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'deleteAssignment',aRowIndex}), mode:'no-cors' });
+    setTimeout(async()=>{ await loadData(); if (fromModal&&activeAssignRowIndex) refreshAssignModal(activeAssignRowIndex); }, 1200);
+  } catch(e) { alert('Error: '+e.message); }
+}
+
+function closeAssignModal() {
+  document.getElementById('assignModal').classList.add('hidden');
+  activeAssignRowIndex=null;
+  cancelEditAssignment();
+}
+
+// ─── RECORD FORM ACTIONS ─────────────────────────────────────────────────────
+async function submitForm() {
+  const url = getActiveGasUrl()||'';
+  if (!url) { showMsg('formMsg','error','Configure Apps Script URL in Settings.'); return; }
+  const date=document.getElementById('fDate').value,
+        type=document.getElementById('fType').value,
+        vendor='Srishti Associates',
+        invoice=document.getElementById('fInvoice').value.trim(), remarks=document.getElementById('fRemarks').value.trim(),
+        unitCost=document.getElementById('fUnitCost').value.trim(),
+        serialBegin=document.getElementById('fSerialBegin').value.trim(), serialEnd=document.getElementById('fSerialEnd').value.trim();
+  const qty = calcQty();
+  if (!date)        { showMsg('formMsg','error','Date of Dispatch is required.'); return; }
+  if (!type)        { showMsg('formMsg','error','Meter Type is required.'); return; }
+  if (!serialBegin) { showMsg('formMsg','error','Begin Serial is required.'); return; }
+  if (!serialEnd)   { showMsg('formMsg','error','End Serial is required.'); return; }
+  if (qty<=0)       { showMsg('formMsg','error','Invalid serial range.'); return; }
+
+  // Duplicate serial range check against existing records
+  const nb = extractNum(serialBegin), ne = extractNum(serialEnd);
+  const isEdit=editRowIndex!==null;
+  if (!isNaN(nb) && !isNaN(ne)) {
+    for (const r of allRecords) {
+      if (isEdit && r._rowIndex === editRowIndex) continue; // skip self when editing
+      const rs = extractNum(r.serial_begin), re = extractNum(r.serial_end);
+      if (!isNaN(rs) && !isNaN(re) && nb <= re && rs <= ne) {
+        showMsg('formMsg','error',`Serial overlap with existing record: ${r.serial_begin}–${r.serial_end} (${r.type}, ${r.date||''})`);
+        return;
+      }
+    }
+  }
+
+  const btn=document.getElementById('submitBtn');
+  btn.disabled=true; btn.innerHTML=`<span class="spinner"></span>${isEdit?'Updating…':'Submitting…'}`;
+
+  try {
+    await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ action:isEdit?'update':'add', rowIndex:editRowIndex,
+        timestamp:isEdit?undefined:new Date().toISOString(),
+        date, lot:'', type,qty,serial_begin:serialBegin,serial_end:serialEnd,vendor,invoice,remarks,unit_cost:unitCost }),
+      mode:'no-cors' });
+    showMsg('formMsg','success', isEdit?`✓ Record updated`:`✓ ${qty} meters (${type}) submitted!`);
+    cancelEdit(); clearForm();
+    setTimeout(()=>loadData(),1200);
+  } catch(e) { showMsg('formMsg','error','Error: '+e.message); }
+  finally { btn.disabled=false; btn.innerHTML=isEdit?'Update Record':'Submit Dispatch'; }
+}
+
+function editRecord(rowIndex) {
+  const r=allRecords.find(r=>r._rowIndex===rowIndex); if(!r) return;
+  editRowIndex=rowIndex;
+  document.getElementById('fDate').value=r.date||'';
+  document.getElementById('fType').value=r.type||'';
+  document.getElementById('fInvoice').value=r.invoice||'';
+  document.getElementById('fUnitCost').value=r.unit_cost||'';
+  document.getElementById('fRemarks').value=r.remarks||'';
+  document.getElementById('fSerialBegin').value=r.serial_begin||'';
+  document.getElementById('fSerialEnd').value=r.serial_end||'';
+  calcQty();
+  document.getElementById('editBanner').classList.remove('hidden');
+  document.getElementById('submitBtn').textContent='Update Record';
+  switchTab('add'); window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function cancelEdit() {
+  editRowIndex=null;
+  document.getElementById('editBanner').classList.add('hidden');
+  document.getElementById('submitBtn').textContent='Submit Dispatch';
+}
+
+function duplicateRecord(rowIndex) {
+  const r=allRecords.find(r=>r._rowIndex===rowIndex); if(!r) return;
+  cancelEdit();
+  document.getElementById('fDate').value=today();
+  document.getElementById('fType').value=r.type||'';
+  document.getElementById('fInvoice').value='';
+  document.getElementById('fUnitCost').value=r.unit_cost||'';
+  document.getElementById('fRemarks').value=r.remarks||'';
+  document.getElementById('fSerialBegin').value=r.serial_begin||'';
+  document.getElementById('fSerialEnd').value=r.serial_end||'';
+  calcQty();
+  switchTab('add'); window.scrollTo({top:0,behavior:'smooth'});
+  showMsg('formMsg','success','Duplicated — update serials and re-submit.');
+}
+
+function deleteRecord(rowIndex) {
+  const r=allRecords.find(r=>r._rowIndex===rowIndex); if(!r) return;
+  pendingDeleteRow=rowIndex;
+  document.getElementById('deleteModalDesc').textContent=
+    `Delete: ${r.type} · ${r.qty} meters (${r.serial_begin}–${r.serial_end})? This cannot be undone.`;
+  document.getElementById('deleteModal').classList.remove('hidden');
+}
+function closeDeleteModal() { document.getElementById('deleteModal').classList.add('hidden'); pendingDeleteRow=null; }
+async function confirmDelete() {
+  const url=getActiveGasUrl()||'';
+  if(!url||pendingDeleteRow===null){closeDeleteModal();return;}
+  const btn=document.querySelector('#deleteModal .btn-primary'); btn.disabled=true; btn.textContent='Deleting…';
+  try {
+    await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'delete',rowIndex:pendingDeleteRow}),mode:'no-cors'});
+    closeDeleteModal(); setTimeout(()=>loadData(),1200);
+  } catch(e){alert('Error: '+e.message);}
+  finally{btn.disabled=false;btn.textContent='Delete';}
+}
+
+function clearForm() {
+  ['fInvoice','fUnitCost','fRemarks','fSerialBegin','fSerialEnd'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('fType').value=''; document.getElementById('fDate').value=today();
+  document.getElementById('qtyDisplay').innerHTML='0<small>meters</small>';
+  document.getElementById('serialError').classList.add('hidden');
+}
+
+// ─── SUMMARY ─────────────────────────────────────────────────────────────────
+function buildSummary(records, assignments) {
+  const totalDisp=records.reduce((s,r)=>s+(parseInt(r.qty)||0),0);
+
+  // By Type
+  const byType={};
+  records.forEach(r=>{if(!byType[r.type])byType[r.type]={disp:0,asgn:0};byType[r.type].disp+=(parseInt(r.qty)||0);});
+  assignments.forEach(a=>{if(byType[a.type])byType[a.type].asgn+=(parseInt(a.qty_assigned)||0);});
+  document.getElementById('summaryByType').innerHTML=
+    Object.entries(byType).sort((a,b)=>b[1].disp-a[1].disp).map(([t,v])=>
+      `<tr><td>${t||'—'}</td><td>${v.disp}</td><td>${v.asgn}</td><td>${v.disp-v.asgn}</td></tr>`
+    ).join('')||'<tr><td colspan="4" class="no-data">No data</td></tr>';
+
+  // By Lot
+  const byLot={};
+  records.forEach(r=>{if(!byLot[r.lot])byLot[r.lot]={disp:0,asgn:0,date:r.date||''};byLot[r.lot].disp+=(parseInt(r.qty)||0);if((r.date||'')>byLot[r.lot].date)byLot[r.lot].date=r.date;});
+  assignments.forEach(a=>{if(byLot[a.lot])byLot[a.lot].asgn+=(parseInt(a.qty_assigned)||0);});
+  document.getElementById('summaryByLot').innerHTML=
+    Object.entries(byLot).sort((a,b)=>b[1].date.localeCompare(a[1].date)).map(([l,v])=>
+      `<tr><td><strong>${l||'—'}</strong></td><td>${formatDate(v.date)}</td><td>${v.disp}</td><td>${v.asgn}</td></tr>`
+    ).join('')||'<tr><td colspan="4" class="no-data">No data</td></tr>';
+
+  // By Customer
+  const byCust={};
+  assignments.forEach(a=>{const c=a.customer||'Unknown';if(!byCust[c])byCust[c]={qty:0,lots:new Set()};byCust[c].qty+=(parseInt(a.qty_assigned)||0);if(a.lot)byCust[c].lots.add(a.lot);});
+  document.getElementById('summaryByCustomer').innerHTML=
+    Object.entries(byCust).sort((a,b)=>b[1].qty-a[1].qty).map(([c,d])=>
+      `<tr><td><strong>${c}</strong></td><td>${d.qty}</td><td>${d.lots.size}</td></tr>`
+    ).join('')||'<tr><td colspan="3" class="no-data">No assignments yet</td></tr>';
+
+  // By Month
+  const byMonth={};
+  records.forEach(r=>{const m=(r.date||'').slice(0,7);if(m){if(!byMonth[m])byMonth[m]={disp:0,asgn:0};byMonth[m].disp+=(parseInt(r.qty)||0);}});
+  assignments.forEach(a=>{const m=(a.assigned_date||'').slice(0,7);if(m&&byMonth[m])byMonth[m].asgn+=(parseInt(a.qty_assigned)||0);});
+  document.getElementById('summaryByMonth').innerHTML=
+    Object.entries(byMonth).sort((a,b)=>b[0].localeCompare(a[0])).map(([m,v])=>
+      `<tr><td>${formatMonth(m)}</td><td>${v.disp}</td><td>${v.asgn}</td></tr>`
+    ).join('')||'<tr><td colspan="3" class="no-data">No data</td></tr>';
+}
+
+// ─── EXPORT ───────────────────────────────────────────────────────────────────
+function exportCSV() {
+  const hdrs=['Dispatch Date','Meter Type','Qty','Begin Serial','End Serial','Invoice No','Unit Cost','Total Value','Remarks'];
+  const rows=filteredRecords.map(r=>{
+    const qty=parseInt(r.qty)||0, unitCost=parseFloat(r.unit_cost)||0;
+    return [r.date,r.type,r.qty,r.serial_begin,r.serial_end,r.invoice,r.unit_cost||'',unitCost?Math.round(unitCost*qty):'',r.remarks].map(v=>'"'+(v||'').toString().replace(/"/g,'""')+'"').join(',');
+  });
+  dlCSV([hdrs.join(','),...rows].join('\n'),'meter_dispatches_'+today()+'.csv');
+}
+function exportAssignCSV() {
+  const hdrs=['Priority','Customer','Contact Name','Contact No','Meter Type','Begin Serial','End Serial','Qty Assigned','Assigned Date','Remarks'];
+  const rows=filteredAssignments.map(a=>[a.priority,a.customer,a.contact_name,a.contact_no,a.type,a.serial_begin,a.serial_end,a.qty_assigned,a.assigned_date,a.remarks].map(v=>'"'+(v||'').toString().replace(/"/g,'""')+'"').join(','));
+  dlCSV([hdrs.join(','),...rows].join('\n'),'meter_assignments_'+today()+'.csv');
+}
+function dlCSV(csv,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=name;a.click();}
+
+// ─── EXPENSES ─────────────────────────────────────────────────────────────────
+function assignmentLabel(a) {
+  return `${a.customer||'Unknown'} — ${a.type||''} (${a.serial_begin||'?'}–${a.serial_end||'?'})`;
+}
+
+function populateExpenseAssignmentDropdown() {
+  const opts = allAssignments.map(a=>`<option value="${a._aRowIndex}">${assignmentLabel(a).replace(/</g,'&lt;')}</option>`).join('');
+
+  const sel = document.getElementById('eAssignment');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">— Select assignment —</option>' + opts;
+  if (cur) sel.value = cur;
+
+  const fsel = document.getElementById('eFilterAssignment');
+  const fcur = fsel.value;
+  fsel.innerHTML = '<option value="">All</option>' + opts;
+  if (fcur) fsel.value = fcur;
+
+  renderMultiAssignList('');
+  updateLinkAllCount();
+}
+
+function renderMultiAssignList(filter) {
+  const box = document.getElementById('eMultiAssignList'); if (!box) return;
+  const q = (filter||'').toLowerCase();
+  const selected = new Set(getSelectedMultiIds().map(String));
+  const visible = allAssignments.filter(a => {
+    if (!q) return true;
+    return (a.customer||'').toLowerCase().includes(q) || (a.serial_begin||'').toLowerCase().includes(q) || (a.lot||'').toLowerCase().includes(q);
+  });
+  if (!visible.length) { box.innerHTML='<div style="font-size:12px;color:var(--muted);padding:4px 6px">No assignments found.</div>'; return; }
+  box.innerHTML = visible.map(a => {
+    const id = String(a._aRowIndex);
+    const chk = selected.has(id) ? 'checked' : '';
+    return `<label class="multi-assign-item"><input type="checkbox" value="${id}" ${chk} onchange="onMultiAssignChange()"> ${assignmentLabel(a).replace(/</g,'&lt;')}</label>`;
+  }).join('');
+}
+
+function filterMultiAssignList(q) { renderMultiAssignList(q); }
+
+function getSelectedMultiIds() {
+  const box = document.getElementById('eMultiAssignList'); if (!box) return [];
+  return [...box.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value);
+}
+
+function onMultiAssignChange() {
+  const ids = getSelectedMultiIds();
+  const countEl = document.getElementById('eMultiAssignCount');
+  if (countEl) countEl.textContent = ids.length
+    ? `${ids.length} assignment${ids.length>1?'s':''} selected — ₹ will be split equally`
+    : '0 selected — cost will be split equally';
+}
+
+function updateLinkAllCount() {
+  const countEl = document.getElementById('eLinkAllCount'); if (!countEl) return;
+  const date = (document.getElementById('eDate')||{}).value || '';
+  const n = date
+    ? allAssignments.filter(a=>!a.assigned_date || a.assigned_date<=date).length
+    : allAssignments.length;
+  countEl.textContent = `${n} assignment${n!==1?'s':''}`;
+}
+
+function onLinkModeChange() {
+  const mode = document.querySelector('input[name="eLinkMode"]:checked')?.value||'none';
+  ['eLinkSingle','eLinkMulti','eLinkAll'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+  if (mode==='single')  document.getElementById('eLinkSingle').classList.remove('hidden');
+  if (mode==='multi')   { document.getElementById('eLinkMulti').classList.remove('hidden'); renderMultiAssignList(document.getElementById('eMultiSearch')?.value||''); }
+  if (mode==='all')     { document.getElementById('eLinkAll').classList.remove('hidden'); updateLinkAllCount(); }
+}
+
+function getExpenseAssignmentId() {
+  const mode = document.querySelector('input[name="eLinkMode"]:checked')?.value||'none';
+  if (mode==='single') return document.getElementById('eAssignment').value;
+  if (mode==='multi')  { const ids=getSelectedMultiIds(); return ids.length ? 'MULTI:'+ids.join(',') : ''; }
+  if (mode==='all')    return 'ALL';
+  return '';
+}
+
+function setExpenseLinkMode(assignmentId) {
+  const id = String(assignmentId||'').trim();
+  let mode = 'none';
+  if (id === 'ALL') mode = 'all';
+  else if (id.startsWith('MULTI:')) mode = 'multi';
+  else if (id) mode = 'single';
+
+  document.querySelectorAll('input[name="eLinkMode"]').forEach(r=>{ r.checked=(r.value===mode); });
+  onLinkModeChange();
+
+  if (mode==='single') { document.getElementById('eAssignment').value = id; }
+  if (mode==='multi') {
+    const ids = new Set(id.slice(6).split(',').map(s=>s.trim()).filter(Boolean));
+    renderMultiAssignList('');
+    document.querySelectorAll('#eMultiAssignList input[type=checkbox]').forEach(c=>{ c.checked = ids.has(c.value); });
+    onMultiAssignChange();
+  }
+}
+
+// Returns the proportional share of an expense's amount attributable to aRowIndex.
+function expenseShareFor(expense, aRowIndex) {
+  const id = String(expense.assignment_id||'').trim();
+  const amt = parseFloat(expense.amount)||0;
+  if (!id) return 0;
+  if (id === String(aRowIndex)) return amt;
+  if (id.startsWith('MULTI:')) {
+    const ids = id.slice(6).split(',').map(s=>s.trim()).filter(Boolean);
+    return ids.includes(String(aRowIndex)) ? amt/ids.length : 0;
+  }
+  if (id === 'ALL') {
+    const expDate = expense.date||'';
+    const active = allAssignments.filter(a=>!expDate||!a.assigned_date||a.assigned_date<=expDate);
+    return (active.length>0 && active.some(a=>a._aRowIndex===aRowIndex)) ? amt/active.length : 0;
+  }
+  return 0;
+}
+
+function expenseLinkedLabel(x) {
+  const id = String(x.assignment_id||'').trim();
+  if (!id) return '—';
+  if (id === 'ALL') {
+    const expDate = x.date||'';
+    const n = allAssignments.filter(a=>!expDate||!a.assigned_date||a.assigned_date<=expDate).length;
+    return `<span style="font-size:11px;color:var(--muted)">All (${n}) — split equally</span>`;
+  }
+  if (id.startsWith('MULTI:')) {
+    const ids = id.slice(6).split(',').filter(Boolean);
+    const names = ids.slice(0,2).map(rid=>{
+      const a=allAssignments.find(a=>String(a._aRowIndex)===rid);
+      return a?a.customer||'?':'?';
+    }).join(', ');
+    const more = ids.length>2 ? ` +${ids.length-2} more` : '';
+    return `<span style="font-size:11px;color:var(--muted)">${ids.length} assignments: ${names}${more}</span>`;
+  }
+  const linked = allAssignments.find(a=>String(a._aRowIndex)===id);
+  return linked ? `<span class="receipt-link" onclick="openStatusModal(${linked._aRowIndex})" style="cursor:pointer">${linked.customer||'—'}</span>` : '—';
+}
+
+function populateExpenseCategoryList() {
+  const cats = new Set(DEFAULT_EXPENSE_CATEGORIES);
+  allExpenses.forEach(x => { if (x.category) cats.add(x.category); });
+  const sorted = [...cats].sort((a,b)=>a.localeCompare(b));
+
+  const datalist = document.getElementById('expenseCategoryList');
+  datalist.innerHTML = sorted.map(c=>`<option value="${c.replace(/"/g,'&quot;')}"></option>`).join('');
+
+  const sel = document.getElementById('eFilterCategory');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">All Categories</option>' + sorted.map(c=>`<option value="${c.replace(/"/g,'&quot;')}">${c}</option>`).join('');
+  if (cur) sel.value = cur;
+}
+
+async function submitExpense() {
+  const url = getActiveGasUrl()||'';
+  if (!url) { showMsg('expenseMsg','error','Configure Apps Script URL in Settings.'); return; }
+  const date        = document.getElementById('eDate').value,
+        category    = document.getElementById('eCategory').value.trim(),
+        amount      = document.getElementById('eAmount').value.trim(),
+        paidTo      = document.getElementById('ePaidTo').value.trim(),
+        assignmentId= getExpenseAssignmentId(),
+        description = document.getElementById('eDescription').value.trim();
+
+  if (!date)             { showMsg('expenseMsg','error','Date is required.'); return; }
+  if (!category)         { showMsg('expenseMsg','error','Category is required.'); return; }
+  if (!amount || parseFloat(amount)<=0) { showMsg('expenseMsg','error','Enter a valid amount.'); return; }
+
+  const isEdit = editExpenseRowIndex!==null;
+  const btn = document.getElementById('expenseSubmitBtn');
+  btn.disabled=true; btn.innerHTML=`<span class="spinner"></span>${isEdit?'Updating…':'Submitting…'}`;
+
+  try {
+    await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ action: isEdit?'updateExpense':'addExpense', eRowIndex: editExpenseRowIndex,
+        date, category, amount, paid_to: paidTo, assignment_id: assignmentId, description }),
+      mode:'no-cors' });
+    showMsg('expenseMsg','success', isEdit?'✓ Expense updated':'✓ Expense added!');
+    cancelExpenseEdit(); clearExpenseForm();
+    setTimeout(()=>loadData(),1200);
+  } catch(e) { showMsg('expenseMsg','error','Error: '+e.message); }
+  finally { btn.disabled=false; btn.textContent=isEdit?'Update Expense':'Add Expense'; }
+}
+
+function editExpense(eRowIndex) {
+  const x = allExpenses.find(x=>x._eRowIndex===eRowIndex); if(!x) return;
+  editExpenseRowIndex = eRowIndex;
+  document.getElementById('eDate').value        = x.date||'';
+  document.getElementById('eCategory').value    = x.category||'';
+  document.getElementById('eAmount').value      = x.amount||'';
+  document.getElementById('ePaidTo').value      = x.paid_to||'';
+  setExpenseLinkMode(x.assignment_id||'');
+  document.getElementById('eDescription').value = x.description||'';
+  document.getElementById('expenseEditBanner').classList.remove('hidden');
+  document.getElementById('expenseSubmitBtn').textContent='Update Expense';
+  switchTab('expenses'); window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function cancelExpenseEdit() {
+  editExpenseRowIndex=null;
+  document.getElementById('expenseEditBanner').classList.add('hidden');
+  document.getElementById('expenseSubmitBtn').textContent='Add Expense';
+}
+
+function clearExpenseForm() {
+  ['eCategory','eAmount','ePaidTo','eDescription'].forEach(id=>document.getElementById(id).value='');
+  setExpenseLinkMode('');
+  document.getElementById('eDate').value=today();
+}
+
+async function deleteExpense(eRowIndex) {
+  const url=getActiveGasUrl()||'';
+  if(!url) return;
+  if(!confirm('Delete this expense? This cannot be undone.')) return;
+  try {
+    await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'deleteExpense',eRowIndex}),mode:'no-cors'});
+    setTimeout(()=>loadData(),1200);
+  } catch(e){alert('Error: '+e.message);}
+}
+
+function applyExpenseFilters() {
+  const q    = (document.getElementById('eSearchQ').value||'').toLowerCase();
+  const cat  = document.getElementById('eFilterCategory').value;
+  const from = document.getElementById('eFilterFrom').value;
+  const to   = document.getElementById('eFilterTo').value;
+  const asgn = document.getElementById('eFilterAssignment').value;
+  filteredExpenses = allExpenses.filter(x => {
+    if (cat  && x.category!==cat) return false;
+    if (from && x.date<from)      return false;
+    if (to   && x.date>to)        return false;
+    if (asgn && expenseShareFor(x, parseInt(asgn))<=0) return false;
+    if (q) {
+      const id = String(x.assignment_id||'').trim();
+      const linked = !id.startsWith('MULTI:')&&id!=='ALL' ? allAssignments.find(a=>String(a._aRowIndex)===id) : null;
+      const h=[x.category,x.paid_to,x.description,linked?linked.customer:'',id].join(' ').toLowerCase();
+      if (!h.includes(q)) return false;
+    }
+    return true;
+  });
+  sortExpenses(); eCurrentPage=1; renderExpensesTable(); updateExpenseStats();
+}
+
+function clearExpenseFilters() {
+  ['eSearchQ','eFilterFrom','eFilterTo'].forEach(id=>document.getElementById(id).value='');
+  ['eFilterCategory','eFilterAssignment'].forEach(id=>document.getElementById(id).value='');
+  applyExpenseFilters();
+}
+
+function sortExpensesBy(col) { eSortDir=(eSortCol===col)?eSortDir*-1:-1; eSortCol=col; sortExpenses(); renderExpensesTable(); }
+function sortExpenses() {
+  filteredExpenses.sort((a,b)=>{
+    let va=a[eSortCol]||'', vb=b[eSortCol]||'';
+    if (eSortCol==='amount'){va=parseFloat(va)||0;vb=parseFloat(vb)||0;}
+    return (va<vb?-1:va>vb?1:0)*eSortDir;
+  });
+}
+
+function renderExpensesTable() {
+  const tbody = document.getElementById('expensesBody');
+  const start = (eCurrentPage-1)*PAGE_SIZE;
+  const page  = filteredExpenses.slice(start, start+PAGE_SIZE);
+  if (!filteredExpenses.length) {
+    tbody.innerHTML=`<tr><td colspan="8" class="no-data">No expenses found.</td></tr>`;
+    document.getElementById('expensePageInfo').textContent='0 expenses';
+    document.getElementById('expensePageBtns').innerHTML=''; return;
+  }
+  tbody.innerHTML = page.map((x,i) => {
+    const amount = parseFloat(x.amount)||0;
+    return `<tr>
+      <td style="color:var(--muted);font-size:12px">${start+i+1}</td>
+      <td>${formatDate(x.date)}</td>
+      <td><span class="badge ${expenseCategoryColor(x.category)}">${x.category||'—'}</span></td>
+      <td style="font-size:12px">${(x.description||'—')}</td>
+      <td style="font-size:12px">${(x.paid_to||'—')}</td>
+      <td style="font-size:12px">${expenseLinkedLabel(x)}</td>
+      <td><strong>₹${amount.toLocaleString('en-IN')}</strong></td>
+      <td>
+        <div class="action-btns">
+          <button class="act-btn act-edit" onclick="editExpense(${x._eRowIndex})">✏️</button>
+          <button class="act-btn act-del"  onclick="deleteExpense(${x._eRowIndex})">🗑</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  renderPagination('expensePageInfo','expensePageBtns', eCurrentPage, filteredExpenses.length, p=>{eCurrentPage=p;renderExpensesTable();});
+}
+
+function updateExpenseStats() {
+  const grid = document.getElementById('expenseStatsGrid');
+  if (!grid) return;
+  const total = filteredExpenses.reduce((s,x)=>s+(parseFloat(x.amount)||0),0);
+  const thisMonth = (new Date()).toISOString().slice(0,7);
+  const monthTotal = allExpenses.filter(x=>(x.date||'').slice(0,7)===thisMonth).reduce((s,x)=>s+(parseFloat(x.amount)||0),0);
+
+  const byCat = {};
+  filteredExpenses.forEach(x=>{
+    const c = x.category||'Uncategorized';
+    byCat[c] = (byCat[c]||0) + (parseFloat(x.amount)||0);
+  });
+  const COLORS = ['#1a5276','#1e8449','#784212','#6c3483','#0e6655','#7d6608'];
+  let ci=0;
+  let html = `<div class="stat-card" style="border-top:3px solid #1a5276">
+      <div class="label">Total (Filtered)</div>
+      <div class="value">₹${total.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid #1e8449">
+      <div class="label">This Month</div>
+      <div class="value">₹${monthTotal.toLocaleString('en-IN')}</div>
+    </div>`;
+  html += Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([cat,amt])=>{
+    const color = COLORS[ci++ % COLORS.length];
+    return `<div class="stat-card" style="border-top:3px solid ${color}">
+      <div class="label" style="color:${color};font-weight:700">${cat}</div>
+      <div class="value" style="color:${color}">₹${amt.toLocaleString('en-IN')}</div>
+    </div>`;
+  }).join('');
+  grid.innerHTML = html;
+}
+
+function exportExpenseCSV() {
+  const hdrs=['Date','Category','Description','Paid To','Linked Customer','Amount'];
+  const rows=filteredExpenses.map(x=>{
+    const linked = allAssignments.find(a=>String(a._aRowIndex)===String(x.assignment_id));
+    return [x.date,x.category,x.description,x.paid_to,linked?linked.customer:'',x.amount].map(v=>'"'+(v||'').toString().replace(/"/g,'""')+'"').join(',');
+  });
+  dlCSV([hdrs.join(','),...rows].join('\n'),'expenses_'+today()+'.csv');
+}
+
+// ─── P&L ──────────────────────────────────────────────────────────────────────
+function populatePnlFilters() {
+  const custSel = document.getElementById('pFilterCustomer');
+  const typeSel = document.getElementById('pFilterType');
+  if (!custSel || !typeSel) return;
+  const curC = custSel.value, curT = typeSel.value;
+  const customers = [...new Set(allAssignments.map(a=>a.customer).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const types = [...new Set([...allRecords.map(r=>r.type), ...allAssignments.map(a=>a.type)].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  custSel.innerHTML = '<option value="">All Customers</option>' + customers.map(c=>`<option value="${c.replace(/"/g,'&quot;')}">${c.replace(/</g,'&lt;')}</option>`).join('');
+  typeSel.innerHTML = '<option value="">All Types</option>' + types.map(t=>`<option value="${t.replace(/"/g,'&quot;')}">${t.replace(/</g,'&lt;')}</option>`).join('');
+  if (curC) custSel.value = curC;
+  if (curT) typeSel.value = curT;
+}
+
+function linkedExpenseTotalFor(aRowIndex) {
+  return allExpenses.reduce((s,x)=>s+expenseShareFor(x,aRowIndex),0);
+}
+
+function paymentSummaryFor(a) {
+  let lines = [];
+  try { lines = a.billable_lines ? JSON.parse(a.billable_lines) : []; } catch(e) {}
+  let base = 0, gst = 0, paid = 0;
+  if (lines.length) {
+    lines.forEach(l => {
+      const amt = parseFloat(l.amount) || 0;
+      const tax = l.tax_amount !== undefined && l.tax_amount !== ''
+        ? parseFloat(l.tax_amount) || 0
+        : Math.round(amt * 0.18 * 100) / 100;
+      base += amt;
+      gst  += tax;
+      if (l.paid) {
+        const lineNet = amt + tax;
+        paid += parseFloat(l.paid_amount !== undefined && l.paid_amount !== '' ? l.paid_amount : lineNet) || 0;
+      }
+    });
+  } else {
+    // Legacy records without billable_lines
+    base = parseFloat(a.invoice_amount) || 0;
+    gst  = parseFloat(a.tax_amount)     || 0;
+  }
+  const net     = base + gst;
+  const balance = Math.max(0, net - paid);
+  return { base, gst, net, paid, balance, invoiced: base };
+}
+
+function applyPnlFilters() {
+  if (!document.getElementById('pFilterFrom')) return;
+  const from = document.getElementById('pFilterFrom').value;
+  const to   = document.getElementById('pFilterTo').value;
+  const cust = document.getElementById('pFilterCustomer').value;
+  const type = document.getElementById('pFilterType').value;
+
+  // ── By Assignment ──
+  filteredPnlAssign = allAssignments
+    .filter(a => {
+      if (cust && a.customer !== cust) return false;
+      if (type && a.type !== type) return false;
+      const d = a.assigned_date || a.dispatch_date || '';
+      if (from && d && d < from) return false;
+      if (to   && d && d > to)   return false;
+      return true;
+    })
+    .map(a => {
+      const record    = allRecords.find(r => String(r._rowIndex) === String(a.dispatch_row_index));
+      const unitCost  = parseFloat(record && record.unit_cost) || 0;
+      const qty       = parseInt(a.qty_assigned) || 0;
+      const meterCost = unitCost * qty;
+      const otherCost = linkedExpenseTotalFor(a._aRowIndex);
+      const totalCost = meterCost + otherCost;
+      const revenue   = parseFloat(a.invoice_amount) || 0;
+      const profit    = revenue - totalCost;
+      const margin    = revenue > 0 ? (profit/revenue*100) : 0;
+      return { a, record, unitCost, qty, meterCost, otherCost, totalCost, revenue, profit, margin };
+    });
+
+  // ── By Dispatch / Lot ──
+  filteredPnlDispatch = allRecords
+    .filter(r => {
+      if (type && r.type !== type) return false;
+      const d = r.date || '';
+      if (from && d && d < from) return false;
+      if (to   && d && d > to)   return false;
+      return true;
+    })
+    .map(r => {
+      const asgns = allAssignments.filter(a =>
+        String(a.dispatch_row_index) === String(r._rowIndex) && (!cust || a.customer === cust)
+      );
+      const unitCost  = parseFloat(r.unit_cost) || 0;
+      const qtyAsgn   = asgns.reduce((s,a)=>s+(parseInt(a.qty_assigned)||0),0);
+      const meterCost = unitCost * qtyAsgn;
+      const revenue   = asgns.reduce((s,a)=>s+(parseFloat(a.invoice_amount)||0),0);
+      const otherCost = asgns.reduce((s,a)=>s+linkedExpenseTotalFor(a._aRowIndex),0);
+      const totalCost = meterCost + otherCost;
+      const profit    = revenue - totalCost;
+      const margin    = revenue > 0 ? (profit/revenue*100) : 0;
+      return { r, qtyAsgn, unitCost, meterCost, otherCost, totalCost, revenue, profit, margin };
+    });
+
+  if (cust) filteredPnlDispatch = filteredPnlDispatch.filter(d => d.qtyAsgn > 0);
+
+  pnlAssignPage = 1;
+  renderPnlAssignTable();
+  renderPnlDispatchTable();
+  updatePnlStats();
+}
+
+function clearPnlFilters() {
+  ['pFilterFrom','pFilterTo'].forEach(id=>document.getElementById(id).value='');
+  ['pFilterCustomer','pFilterType'].forEach(id=>document.getElementById(id).value='');
+  applyPnlFilters();
+}
+
+function goToPnlAssignPage(p) {
+  const totalPages = Math.ceil(filteredPnlAssign.length/PAGE_SIZE) || 1;
+  pnlAssignPage = Math.min(Math.max(1,p), totalPages);
+  renderPnlAssignTable();
+}
+
+function renderPnlAssignTable() {
+  const tbody = document.getElementById('pnlAssignBody');
+  if (!tbody) return;
+  if (!filteredPnlAssign.length) {
+    tbody.innerHTML = '<tr><td colspan="13" class="no-data">No assignments match the filters.</td></tr>';
+    document.getElementById('pnlAssignPageInfo').textContent = '0 records';
+    document.getElementById('pnlAssignPageBtns').innerHTML = '';
+    return;
+  }
+  const start = (pnlAssignPage-1)*PAGE_SIZE;
+  const page  = filteredPnlAssign.slice(start, start+PAGE_SIZE);
+  tbody.innerHTML = page.map((row,i)=>{
+    const a = row.a;
+    const pnlClass = row.profit>=0 ? 'pnl-pos' : 'pnl-neg';
+    const pmt = paymentSummaryFor(a);
+    const pmtStatus = pmt.balance === 0 && pmt.net > 0 ? 'paid'
+      : pmt.paid > 0 ? 'partial' : 'pending';
+    const pmtLabel  = pmtStatus === 'paid' ? '✓ Paid'
+      : pmtStatus === 'partial' ? '⬤ Partial' : '◯ Pending';
+    return `<tr>
+      <td>${start+i+1}</td>
+      <td>${(a.customer||'—').replace(/</g,'&lt;')}</td>
+      <td><span class="badge ${typeColor(a.type)}">${a.type||'—'}</span></td>
+      <td>${a.serial_begin||'?'}–${a.serial_end||'?'}</td>
+      <td>${row.qty}</td>
+      <td>₹${row.unitCost.toLocaleString('en-IN')}</td>
+      <td>₹${row.meterCost.toLocaleString('en-IN')}</td>
+      <td>₹${row.otherCost.toLocaleString('en-IN')}</td>
+      <td>₹${row.totalCost.toLocaleString('en-IN')}</td>
+      <td>₹${row.revenue.toLocaleString('en-IN')}</td>
+      <td style="white-space:nowrap"><span class="pay-badge ${pmtStatus}">${pmtLabel}</span>${pmt.paid>0?`<div style="font-size:10px;color:var(--muted);margin-top:2px">₹${pmt.paid.toLocaleString('en-IN')}</div>`:''}</td>
+      <td class="${pnlClass}">₹${row.profit.toLocaleString('en-IN')}</td>
+      <td class="${pnlClass}">${row.margin.toFixed(1)}%</td>
+    </tr>`;
+  }).join('');
+  renderPagination('pnlAssignPageInfo','pnlAssignPageBtns', pnlAssignPage, filteredPnlAssign.length, goToPnlAssignPage);
+}
+
+function renderPnlDispatchTable() {
+  const tbody = document.getElementById('pnlDispatchBody');
+  if (!tbody) return;
+  if (!filteredPnlDispatch.length) {
+    tbody.innerHTML = '<tr><td colspan="12" class="no-data">No dispatches match the filters.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = filteredPnlDispatch.map((row,i)=>{
+    const r = row.r;
+    const pnlClass = row.profit>=0 ? 'pnl-pos' : 'pnl-neg';
+    return `<tr>
+      <td>${i+1}</td>
+      <td>${formatDate(r.date)}</td>
+      <td><span class="badge ${typeColor(r.type)}">${r.type||'—'}</span></td>
+      <td>${r.qty||0}</td>
+      <td>₹${row.unitCost.toLocaleString('en-IN')}</td>
+      <td>${row.qtyAsgn}</td>
+      <td>₹${row.meterCost.toLocaleString('en-IN')}</td>
+      <td>₹${row.otherCost.toLocaleString('en-IN')}</td>
+      <td>₹${row.totalCost.toLocaleString('en-IN')}</td>
+      <td>₹${row.revenue.toLocaleString('en-IN')}</td>
+      <td class="${pnlClass}">₹${row.profit.toLocaleString('en-IN')}</td>
+      <td class="${pnlClass}">${row.margin.toFixed(1)}%</td>
+    </tr>`;
+  }).join('');
+}
+
+function updatePnlStats() {
+  const grid = document.getElementById('pnlStatsGrid');
+  if (!grid) return;
+  const from = document.getElementById('pFilterFrom').value;
+  const to   = document.getElementById('pFilterTo').value;
+
+  const totalRevenue   = filteredPnlAssign.reduce((s,row)=>s+row.revenue,0);
+  const totalMeterCost = filteredPnlAssign.reduce((s,row)=>s+row.meterCost,0);
+  const totalLinkedExp = filteredPnlAssign.reduce((s,row)=>s+row.otherCost,0);
+
+  // Value of stock in hand (all records, regardless of filters)
+  const stockInHand = allRecords.reduce((s, r) => {
+    const unitCost    = parseFloat(r.unit_cost) || 0;
+    const qtyReceived = parseInt(r.qty) || 0;
+    const qtyDisp     = allAssignments
+      .filter(a => String(a.dispatch_row_index) === String(r._rowIndex))
+      .reduce((sum, a) => sum + (parseInt(a.qty_assigned) || 0), 0);
+    return s + Math.max(0, qtyReceived - qtyDisp) * unitCost;
+  }, 0);
+
+  const generalExpenses = allExpenses
+    .filter(x => !x.assignment_id)
+    .filter(x => {
+      const d = x.date||'';
+      if (from && d && d<from) return false;
+      if (to   && d && d>to)   return false;
+      return true;
+    })
+    .reduce((s,x)=>s+(parseFloat(x.amount)||0),0);
+
+  const pmtTotals = filteredPnlAssign.reduce((acc, row) => {
+    const p = paymentSummaryFor(row.a);
+    acc.base    += p.base;
+    acc.gst     += p.gst;
+    acc.net     += p.net;
+    acc.paid    += p.paid;
+    acc.balance += p.balance;
+    return acc;
+  }, { base: 0, gst: 0, net: 0, paid: 0, balance: 0 });
+
+  const totalCost = totalMeterCost + totalLinkedExp + generalExpenses;
+  const profit    = totalRevenue - totalCost;
+  const margin    = totalRevenue>0 ? (profit/totalRevenue*100) : 0;
+  const pnlClass  = profit>=0 ? 'pnl-pos' : 'pnl-neg';
+  const borderC   = profit>=0 ? '#1e8449' : '#c0392b';
+
+  grid.innerHTML = `
+    <div class="stat-card" style="border-top:3px solid #1e8449">
+      <div class="label">Total Revenue</div>
+      <div class="value">₹${totalRevenue.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid #784212">
+      <div class="label">Meter Cost</div>
+      <div class="value">₹${totalMeterCost.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid #7d6608">
+      <div class="label">Total Expenses</div>
+      <div class="value">₹${(totalLinkedExp + generalExpenses).toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid #117a8b">
+      <div class="label">Stock in Hand Value</div>
+      <div class="value">₹${stockInHand.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid #1a5276">
+      <div class="label">Total Cost</div>
+      <div class="value">₹${totalCost.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid ${borderC}">
+      <div class="label">Gross Profit</div>
+      <div class="value ${pnlClass}">₹${profit.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid ${borderC}">
+      <div class="label">Margin</div>
+      <div class="value ${pnlClass}">${margin.toFixed(1)}%</div>
+    </div>`;
+
+  // ── Payment & Collections grid ──────────────────────────────────────────────
+  const payGrid = document.getElementById('pnlPayGrid');
+  if (payGrid) payGrid.innerHTML = `
+    <div class="stat-card" style="border-top:3px solid #2e86c1">
+      <div class="label">Base Amount</div>
+      <div class="value" style="color:#2e86c1">₹${pmtTotals.base.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid #e67e22">
+      <div class="label">GST Amount (18%)</div>
+      <div class="value" style="color:#e67e22">₹${pmtTotals.gst.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid #1a5276">
+      <div class="label">Net Amount</div>
+      <div class="value" style="color:#1a5276">₹${pmtTotals.net.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid #1e8449">
+      <div class="label">Payment Received</div>
+      <div class="value pnl-pos">₹${pmtTotals.paid.toLocaleString('en-IN')}</div>
+    </div>
+    <div class="stat-card" style="border-top:3px solid #c0392b">
+      <div class="label">Balance Due</div>
+      <div class="value" style="color:#c0392b">₹${pmtTotals.balance.toLocaleString('en-IN')}</div>
+    </div>`;
+}
+
+function exportPnlAssignCSV() {
+  const hdrs=['Customer','Type','Serials','Qty','Unit Cost','Meter Cost','Other Costs','Total Cost','Revenue','Profit','Margin %'];
+  const rows = filteredPnlAssign.map(row=>{
+    const a = row.a;
+    return [a.customer, a.type, `${a.serial_begin||''}-${a.serial_end||''}`, row.qty, row.unitCost, row.meterCost, row.otherCost, row.totalCost, row.revenue, row.profit, row.margin.toFixed(1)]
+      .map(v=>'"'+(v??'').toString().replace(/"/g,'""')+'"').join(',');
+  });
+  dlCSV([hdrs.join(','),...rows].join('\n'),'pnl_by_assignment_'+today()+'.csv');
+}
+
+function exportPnlDispatchCSV() {
+  const hdrs=['Dispatch Date','Type','Qty Received','Unit Cost','Qty Dispatched','Meter Cost','Other Costs','Total Cost','Revenue','Profit','Margin %'];
+  const rows = filteredPnlDispatch.map(row=>{
+    const r = row.r;
+    return [r.date, r.type, r.qty, row.unitCost, row.qtyAsgn, row.meterCost, row.otherCost, row.totalCost, row.revenue, row.profit, row.margin.toFixed(1)]
+      .map(v=>'"'+(v??'').toString().replace(/"/g,'""')+'"').join(',');
+  });
+  dlCSV([hdrs.join(','),...rows].join('\n'),'pnl_by_dispatch_'+today()+'.csv');
+}
+
+// ─── TABS ─────────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  const tabs=['add','records','assignments','summary','expenses','pnl','settings'];
+  if (name==='pnl') applyPnlFilters();
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',tabs[i]===name));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+}
+
+// ─── AUTH / ROLES ─────────────────────────────────────────────────────────────
+function getSession() {
+  try { return JSON.parse(localStorage.getItem('kuSession') || 'null'); }
+  catch(e) { return null; }
+}
+
+function applyRoleAccess(role) {
+  document.querySelectorAll('.tab').forEach(t => {
+    const roles = (t.dataset.roles || '').split(',').map(s=>s.trim()).filter(Boolean);
+    t.classList.toggle('hidden', roles.length > 0 && !roles.includes(role));
+  });
+  const active = document.querySelector('.tab.active');
+  if (!active || active.classList.contains('hidden')) {
+    const firstVisible = document.querySelector('.tab:not(.hidden)');
+    if (firstVisible) firstVisible.click();
+  }
+}
+
+function enterApp(session, region) {
+  currentUser = session;
+  currentRegion = region || session.region || 'north';
+
+  // Persist region in session
+  session.region = currentRegion;
+  localStorage.setItem('kuSession', JSON.stringify(session));
+
+  // Hide login/region screens, show app
+  document.getElementById('loginScreen').classList.add('hidden');
+  document.getElementById('regionScreen').classList.add('hidden');
+  document.getElementById('appRoot').classList.remove('hidden');
+
+  // User badge
+  document.getElementById('userBadge').textContent = `${session.name} · ${session.role}`;
+
+  // Region badge
+  const regionBadge = document.getElementById('regionBadge');
+  const switchBtn = document.getElementById('switchRegionBtn');
+  regionBadge.textContent = currentRegion === 'south' ? '🔶 South' : '🔷 North';
+  regionBadge.className = `region-header-badge ${currentRegion}`;
+  regionBadge.classList.remove('hidden');
+
+  // Switch Region button: only for customer and admin (distributor is locked to their region)
+  const canSwitch = ['customer', 'admin'].includes(session.role) && !session.regionLocked;
+  switchBtn.classList.toggle('hidden', !canSwitch);
+
+  applyRoleAccess(session.role);
+  loadData();
+}
+
+function showRegionSelector() {
+  document.getElementById('appRoot').classList.add('hidden');
+  document.getElementById('loginScreen').classList.add('hidden');
+  document.getElementById('regionScreen').classList.remove('hidden');
+  pendingRegionSession = currentUser;
+}
+
+function selectRegion(region) {
+  const session = pendingRegionSession || currentUser;
+  pendingRegionSession = null;
+  enterApp(session, region);
+}
+
+function logout() {
+  localStorage.removeItem('kuSession');
+  currentUser = null;
+  currentRegion = null;
+  pendingRegionSession = null;
+  document.getElementById('appRoot').classList.add('hidden');
+  document.getElementById('regionScreen').classList.add('hidden');
+  document.getElementById('loginScreen').classList.remove('hidden');
+  document.getElementById('loginUsername').value = '';
+  document.getElementById('loginPassword').value = '';
+  document.getElementById('loginMsg').textContent = '';
+  document.getElementById('loginMsg').className = 'msg';
+  // Reset header badges
+  document.getElementById('regionBadge').classList.add('hidden');
+  document.getElementById('switchRegionBtn').classList.add('hidden');
+}
+
+async function doLogin() {
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const msg = document.getElementById('loginMsg');
+  const url = getLoginGasUrl();
+
+  if (!username || !password) {
+    msg.className = 'msg error'; msg.textContent = 'Enter username and password.';
+    return;
+  }
+  if (!url) {
+    msg.className = 'msg error'; msg.textContent = 'Connect to Google Sheets first — use Connection settings below.';
+    return;
+  }
+  msg.className = 'msg'; msg.textContent = 'Signing in…';
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      mode: 'cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'login', username, password })
+    });
+    const json = await res.json();
+    if (json.success) {
+      const role   = json.role   || 'customer';
+      const region = (json.region || '').toLowerCase();
+      const regionLocked = (region === 'north' || region === 'south') && (role === 'admin' || role === 'distributor');
+      const session = { username, role, name: json.name || username, regionLocked };
+      msg.className = 'msg'; msg.textContent = '';
+      // Route: north/south roles → direct to app
+      // admin or distributor with a region field → direct to that region (locked)
+      // customer/admin without region → show region selector
+      if (role === 'north') {
+        enterApp(session, 'north');
+      } else if (role === 'south') {
+        enterApp(session, 'south');
+      } else if ((role === 'admin' || role === 'distributor') && (region === 'north' || region === 'south')) {
+        enterApp(session, region);
+      } else {
+        // customer or admin with no region → show region selector
+        pendingRegionSession = session;
+        document.getElementById('loginScreen').classList.add('hidden');
+        document.getElementById('regionScreen').classList.remove('hidden');
+      }
+    } else {
+      msg.className = 'msg error'; msg.textContent = json.error || 'Invalid username or password.';
+    }
+  } catch(e) {
+    msg.className = 'msg error'; msg.textContent = 'Login failed — check connection settings.';
+  }
+}
+
+function toggleLoginConfig() {
+  const body = document.getElementById('loginConfigBody');
+  body.classList.toggle('hidden');
+  if (!body.classList.contains('hidden')) {
+    document.getElementById('loginGasUrlNorth').value = localStorage.getItem('gasUrlNorth') || localStorage.getItem('gasUrl') || '';
+    document.getElementById('loginGasUrlSouth').value = localStorage.getItem('gasUrlSouth') || '';
+  }
+}
+
+function saveLoginGasUrl() {
+  const urlN = document.getElementById('loginGasUrlNorth').value.trim();
+  const urlS = document.getElementById('loginGasUrlSouth').value.trim();
+  if (urlN) localStorage.setItem('gasUrlNorth', urlN);
+  if (urlS) localStorage.setItem('gasUrlSouth', urlS);
+  const m = document.getElementById('loginConfigMsg');
+  m.className = 'msg success'; m.textContent = 'Saved.';
+  setTimeout(() => { m.textContent = ''; m.className = 'msg'; }, 3000);
+  loadSettings();
+}
+
+// ─── UTILS ────────────────────────────────────────────────────────────────────
+function today(){return new Date().toISOString().slice(0,10);}
+function formatDate(d){if(!d||d==='—')return'—';const[y,m,day]=d.split('-');return`${day}/${m}/${y}`;}
+function formatMonth(ym){if(!ym)return'—';const[y,m]=ym.split('-');return['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(m)-1]+' '+y;}
+function showMsg(id,type,text){const el=document.getElementById(id);el.className='msg '+type;el.textContent=text;if(type==='success')setTimeout(()=>el.textContent='',4000);}
+
+// ─── STATUS BADGE HELPER ─────────────────────────────────────────────────────
+function statusBadge(status, type) {
+  const map = {
+    dispatch: {
+      'Pending':    'badge-gray',
+      'Dispatched': 'badge-blue',
+      'In Transit': 'badge-orange',
+      'Delivered':  'badge-green'
+    },
+    received: {
+      'Pending':  'badge-gray',
+      'Partial':  'badge-orange',
+      'Received': 'badge-green'
+    },
+    invoice: {
+      'Not Raised':        'badge-gray',
+      'Raised':            'badge-blue',
+      'Sent to Customer':  'badge-cyan',
+      'Paid':              'badge-green',
+      'Overdue':           'badge-red'
+    }
+  };
+  const cls = (map[type]||{})[status] || 'badge-gray';
+  return `<span class="badge ${cls}" style="font-size:10px;white-space:nowrap">${status||'—'}</span>`;
+}
+
+// ─── STATUS MODAL ─────────────────────────────────────────────────────────────
+let activeStatusARowIndex = null;
+let currentBillableLines = []; // [{category, invoice_no, invoice_date, description, unit_cost, qty, amount}]
+
+function openStatusModal(aRowIndex) {
+  const a = allAssignments.find(a=>a._aRowIndex===aRowIndex);
+  if (!a) return;
+  activeStatusARowIndex = aRowIndex;
+
+  // Info bar
+  const linkedExpenseTotal = linkedExpenseTotalFor(a._aRowIndex);
+  document.getElementById('statusAssignInfo').innerHTML =
+    `<span class="badge ${typeColor(a.type)}">${a.type||'—'}</span>
+     <span>Customer: <strong>${a.customer||'—'}</strong></span>
+     <span>Serials: <strong>${a.serial_begin}–${a.serial_end}</strong></span>
+     <span>Qty: <strong>${a.qty_assigned}</strong></span>
+     <span>Linked Expenses: <strong>₹${linkedExpenseTotal.toLocaleString('en-IN')}</strong></span>`;
+
+  // Populate fields
+  document.getElementById('sDispatchStatus').value = a.dispatch_status  || 'Pending';
+  document.getElementById('sDispatchDate').value   = a.dispatch_date    || '';
+  document.getElementById('sTrackingNo').value     = a.tracking_no      || '';
+  document.getElementById('sReceivedStatus').value = a.received_status  || 'Pending';
+  document.getElementById('sReceivedDate').value   = a.received_date    || '';
+  document.getElementById('sReceiptUrl').value     = a.receipt_url      || '';
+  document.getElementById('sInvoiceStatus').value = a.invoice_status || 'Not Raised';
+
+  // Load billable lines — try new format first, then migrate legacy data
+  try { currentBillableLines = a.billable_lines ? JSON.parse(a.billable_lines) : []; }
+  catch(e) { currentBillableLines = []; }
+  if (!currentBillableLines.length) {
+    // Migrate invoice_items
+    let inv = []; try { inv = a.invoice_items ? JSON.parse(a.invoice_items) : []; } catch(e){}
+    if (!inv.length && (a.invoice_no || a.invoice_unit_cost || a.invoice_amount))
+      inv = [{invoice_no:a.invoice_no||'', invoice_date:a.invoice_date||'', description:'', unit_cost:a.invoice_unit_cost||'', qty:a.invoice_qty||'', amount:a.invoice_amount||''}];
+    inv.forEach(it=>currentBillableLines.push({category:'Delivery', invoice_no:it.invoice_no||'', invoice_date:it.invoice_date||'', description:it.description||'', unit_cost:it.unit_cost||'', qty:it.qty||'', amount:it.amount||''}));
+    // Migrate service_items
+    let svc = []; try { svc = a.service_items ? JSON.parse(a.service_items) : []; } catch(e){}
+    if (!svc.length && a.service_description)
+      svc = [{description:a.service_description||'', rate:a.service_rate||'', qty:a.service_qty||'', amount:a.service_amount||''}];
+    svc.forEach(it=>currentBillableLines.push({category:'Services', invoice_no:'', invoice_date:'', description:it.description||'', unit_cost:it.rate||'', qty:it.qty||'', amount:it.amount||''}));
+    // Migrate other_charges
+    let oth = []; try { oth = a.other_charges ? JSON.parse(a.other_charges) : []; } catch(e){}
+    oth.forEach(it=>currentBillableLines.push({category:it.category||'Class C Items', invoice_no:'', invoice_date:'', description:it.description||'', unit_cost:'', qty:'', amount:it.amount||''}));
+  }
+  renderBillableLines(); // calcInvoiceAmount() called inside, computes per-line tax + summary
+
+  document.getElementById('statusMsg').textContent = '';
+  document.getElementById('statusModal').classList.remove('hidden');
+}
+
+function closeStatusModal() {
+  document.getElementById('statusModal').classList.add('hidden');
+  activeStatusARowIndex = null;
+  currentBillableLines = [];
+}
+
+
+// ─── BILLABLE LINES (unified Invoice + Services + Other) ──────────────────────
+const BILLABLE_CATEGORIES = ['Delivery','Services','Transport','Class C Items'];
+
+function renderBillableLines() {
+  const box = document.getElementById('billableLinesList');
+  if (!box) return;
+  if (!currentBillableLines.length) {
+    box.innerHTML = '<div style="font-size:12px;color:var(--muted);margin-bottom:6px">No lines added. Click "+ Add Line" to begin.</div>';
+  } else {
+    box.innerHTML = currentBillableLines.map((c, i) => {
+      const amt     = parseFloat(c.amount) || 0;
+      const taxAmt  = c.tax_amount !== undefined && c.tax_amount !== '' ? parseFloat(c.tax_amount)||0 : Math.round(amt * 0.18 * 100) / 100;
+      const net     = amt + taxAmt;
+      const paidAmt = c.paid ? (parseFloat(c.paid_amount !== undefined && c.paid_amount !== '' ? c.paid_amount : net) || 0) : 0;
+      const bal     = net - paidAmt;
+      const balColor = bal > 0 ? '#c0392b' : bal < 0 ? '#e67e22' : '#1e8449';
+      return `
+      <div class="billable-row">
+        <select class="bl-cat" onchange="updateBillableLine(${i},'category',this.value)">
+          ${BILLABLE_CATEGORIES.map(cat=>`<option value="${cat}"${c.category===cat?' selected':''}>${cat}</option>`).join('')}
+        </select>
+        <input type="text" class="bl-invno" placeholder="INV-001" value="${(c.invoice_no||'').replace(/"/g,'&quot;')}" oninput="updateBillableLine(${i},'invoice_no',this.value)">
+        <input type="date" class="bl-date" value="${c.invoice_date||''}" oninput="updateBillableLine(${i},'invoice_date',this.value)">
+        <input type="text" class="bl-desc" placeholder="Description" value="${(c.description||'').replace(/"/g,'&quot;')}" oninput="updateBillableLine(${i},'description',this.value)">
+        <input type="number" class="bl-uc" min="0" step="0.01" placeholder="0.00" value="${c.unit_cost||''}" oninput="updateBillableLine(${i},'unit_cost',this.value)">
+        <input type="number" class="bl-qty" min="0" placeholder="0" value="${c.qty||''}" oninput="updateBillableLine(${i},'qty',this.value)">
+        <input type="number" class="bl-amt" min="0" step="0.01" placeholder="0.00" value="${c.amount||''}" oninput="updateBillableLine(${i},'amount',this.value)">
+        <button class="act-btn act-del bl-del" onclick="removeBillableLine(${i})">🗑</button>
+      </div>
+      <div class="billable-sub-row">
+        <span class="sub-lbl">Tax (18%):</span>
+        <input type="number" class="sub-inp" id="bl-tax-${i}" min="0" step="0.01" placeholder="0.00" value="${taxAmt||''}" oninput="updateBillableLine(${i},'tax_amount',this.value)" title="Auto-set to 18% — edit to override">
+        <span class="sub-sep">|</span>
+        <span class="sub-lbl">Net Payable:</span>
+        <span class="sub-val" id="bl-net-${i}" style="font-weight:700;color:var(--primary)">₹${net.toLocaleString('en-IN')}</span>
+        <span class="sub-sep">|</span>
+        <button class="bl-pay${c.paid?' paid':''}" onclick="toggleBillablePaid(${i})" title="${c.paid?'Paid — click to unmark':'Mark payment received'}">✓ ${c.paid?'Paid':'Unpaid'}</button>
+        ${c.paid ? `
+        <span class="sub-lbl">Amt Received:</span>
+        <input type="number" class="sub-inp" min="0" step="0.01" placeholder="0.00" value="${c.paid_amount!==undefined&&c.paid_amount!==''?c.paid_amount:net}" oninput="updateBillableLine(${i},'paid_amount',this.value)" style="border-color:#1e8449" id="bl-pamt-${i}">
+        <span class="sub-sep">|</span>
+        <span class="sub-lbl">Balance:</span>
+        <span class="sub-val" id="bl-bal-${i}" style="font-weight:700;color:${balColor}">₹${bal.toLocaleString('en-IN')}</span>
+        ` : `<span class="sub-lbl" style="color:#c0392b">⬤ Payment pending</span>`}
+      </div>`;
+    }).join('');
+  }
+  calcInvoiceAmount();
+}
+
+function addBillableLine() {
+  currentBillableLines.push({category:'Delivery', invoice_no:'', invoice_date:'', description:'', unit_cost:'', qty:'', amount:''});
+  renderBillableLines();
+}
+
+function removeBillableLine(idx) {
+  currentBillableLines.splice(idx,1);
+  renderBillableLines();
+}
+
+function updateBillableLine(idx, field, val) {
+  if (!currentBillableLines[idx]) return;
+  currentBillableLines[idx][field] = val;
+  // auto-compute amount + reset tax when unit_cost or qty changes
+  if (field === 'unit_cost' || field === 'qty') {
+    const uc = parseFloat(currentBillableLines[idx].unit_cost)||0;
+    const q  = parseFloat(currentBillableLines[idx].qty)||0;
+    if (uc > 0 && q > 0) {
+      currentBillableLines[idx].amount = Math.round(uc*q*100)/100;
+      currentBillableLines[idx].tax_amount = ''; // reset to auto-18%
+      renderBillableLines();
+      return;
+    }
+  }
+  // reset tax to auto-18% when amount is manually changed
+  if (field === 'amount') {
+    currentBillableLines[idx].tax_amount = '';
+    const newAmt = parseFloat(val) || 0;
+    const taxInput = document.getElementById(`bl-tax-${idx}`);
+    if (taxInput) taxInput.value = newAmt > 0 ? Math.round(newAmt * 0.18 * 100) / 100 : '';
+  }
+  calcInvoiceAmount();
+}
+
+function toggleBillablePaid(idx) {
+  if (!currentBillableLines[idx]) return;
+  currentBillableLines[idx].paid = !currentBillableLines[idx].paid;
+  if (currentBillableLines[idx].paid && (currentBillableLines[idx].paid_amount === undefined || currentBillableLines[idx].paid_amount === '')) {
+    // Default paid amount = net payable (amount + tax)
+    const amt = parseFloat(currentBillableLines[idx].amount) || 0;
+    const tax = currentBillableLines[idx].tax_amount !== undefined && currentBillableLines[idx].tax_amount !== ''
+      ? parseFloat(currentBillableLines[idx].tax_amount) || 0
+      : Math.round(amt * 0.18 * 100) / 100;
+    currentBillableLines[idx].paid_amount = Math.round((amt + tax) * 100) / 100;
+  }
+  renderBillableLines();
+}
+
+function calcInvoiceAmount() {
+  let subtotal = 0, totalTax = 0, totalPaid = 0;
+
+  currentBillableLines.forEach((c, i) => {
+    const amt    = parseFloat(c.amount) || 0;
+    const taxAmt = c.tax_amount !== undefined && c.tax_amount !== ''
+      ? parseFloat(c.tax_amount) || 0
+      : Math.round(amt * 0.18 * 100) / 100;
+    const net    = amt + taxAmt;
+    const paid   = c.paid ? (parseFloat(c.paid_amount !== undefined && c.paid_amount !== '' ? c.paid_amount : net) || 0) : 0;
+    const bal    = net - paid;
+
+    subtotal  += amt;
+    totalTax  += taxAmt;
+    totalPaid += paid;
+
+    // Update per-line DOM elements (net + balance spans)
+    const netEl = document.getElementById(`bl-net-${i}`);
+    const balEl = document.getElementById(`bl-bal-${i}`);
+    if (netEl) netEl.textContent = '₹' + net.toLocaleString('en-IN');
+    if (balEl) {
+      balEl.textContent = '₹' + bal.toLocaleString('en-IN');
+      balEl.style.color = bal > 0 ? '#c0392b' : bal < 0 ? '#e67e22' : '#1e8449';
+    }
+  });
+
+  const totalNet = subtotal + totalTax;
+  const totalBal = totalNet - totalPaid;
+
+  // Hidden field for GAS save
+  const amtEl = document.getElementById('sInvoiceAmount');
+  if (amtEl) amtEl.value = subtotal > 0 ? Math.round(subtotal * 100) / 100 : '';
+
+  // Summary display
+  const set = (id, val, color) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = '₹' + val.toLocaleString('en-IN');
+    if (color) el.style.color = color;
+  };
+  set('billableLinesTotal', subtotal);
+  set('sTaxTotal',   totalTax);
+  set('sNetPayable', totalNet);
+  set('sTotalPaid',  totalPaid);
+  set('sBalanceDue', totalBal, totalBal > 0 ? '#c0392b' : '#1e8449');
+}
+
+async function saveStatus() {
+  const url = getActiveGasUrl()||'';
+  if (!url||!activeStatusARowIndex) return;
+
+  const btn = document.getElementById('statusSaveBtn');
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span>Saving…';
+
+  const payload = {
+    action: 'updateAssignment',
+    aRowIndex: activeStatusARowIndex,
+    dispatch_status:  document.getElementById('sDispatchStatus').value,
+    dispatch_date:    document.getElementById('sDispatchDate').value,
+    tracking_no:      document.getElementById('sTrackingNo').value.trim(),
+    received_status:  document.getElementById('sReceivedStatus').value,
+    received_date:    document.getElementById('sReceivedDate').value,
+    invoice_status:   document.getElementById('sInvoiceStatus').value,
+    invoice_amount:   document.getElementById('sInvoiceAmount').value,
+    billable_lines:   JSON.stringify(currentBillableLines.filter(c=>c.description||c.invoice_no||c.amount)),
+    // backward-compat columns (first Delivery line)
+    invoice_no:       (currentBillableLines.find(c=>c.category==='Delivery')||{}).invoice_no   || '',
+    invoice_date:     (currentBillableLines.find(c=>c.category==='Delivery')||{}).invoice_date || '',
+    invoice_unit_cost:(currentBillableLines.find(c=>c.category==='Delivery')||{}).unit_cost    || '',
+    invoice_qty:      (currentBillableLines.find(c=>c.category==='Delivery')||{}).qty          || '',
+    service_description:(currentBillableLines.find(c=>c.category==='Services')||{}).description || '',
+    service_rate:     (currentBillableLines.find(c=>c.category==='Services')||{}).unit_cost     || '',
+    service_qty:      (currentBillableLines.find(c=>c.category==='Services')||{}).qty           || '',
+    service_amount:   (currentBillableLines.find(c=>c.category==='Services')||{}).amount        || '',
+    other_charges:    JSON.stringify(currentBillableLines.filter(c=>c.category==='Class C Items'||c.category==='Transport').map(c=>({category:c.category,description:c.description,amount:c.amount}))),
+    receipt_url:      document.getElementById('sReceiptUrl').value.trim(),
+    tax_amount:       String(currentBillableLines.reduce((s,c)=>{const a=parseFloat(c.amount)||0;return s+(c.tax_amount!==undefined&&c.tax_amount!==''?parseFloat(c.tax_amount)||0:Math.round(a*0.18*100)/100);},0)),
+    net_payable:      String(currentBillableLines.reduce((s,c)=>{const a=parseFloat(c.amount)||0;const t=c.tax_amount!==undefined&&c.tax_amount!==''?parseFloat(c.tax_amount)||0:Math.round(a*0.18*100)/100;return s+a+t;},0))
+  };
+
+  try {
+    await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload), mode:'no-cors' });
+    showMsg('statusMsg','success','✓ Status saved!');
+    setTimeout(async()=>{
+      await loadData();
+      if (activeStatusARowIndex) {
+        // refresh modal if still open (from within assign modal)
+        const a = allAssignments.find(x=>x._aRowIndex===activeStatusARowIndex);
+        if (a && activeAssignRowIndex) refreshAssignModal(activeAssignRowIndex);
+      }
+      closeStatusModal();
+    }, 1000);
+  } catch(e) {
+    showMsg('statusMsg','error','Error: '+e.message);
+  } finally {
+    btn.disabled=false; btn.innerHTML='Save Status';
+  }
+}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  loadSettings();
+  document.getElementById('fDate').value=today();
+  document.getElementById('eDate').value=today();
+  document.getElementById('loginPassword').addEventListener('keydown', e => { if (e.key==='Enter') doLogin(); });
+  document.getElementById('loginUsername').addEventListener('keydown', e => { if (e.key==='Enter') doLogin(); });
+  const session = getSession();
+  if (session) {
+    const role = session.role || 'customer';
+    if (role === 'north') {
+      enterApp(session, 'north');
+    } else if (role === 'south') {
+      enterApp(session, 'south');
+    } else if (session.region) {
+      // admin/customer/distributor with a saved region — go straight in
+      enterApp(session, session.region);
+    } else {
+      // no region saved yet — show region selector
+      pendingRegionSession = session;
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('regionScreen').classList.remove('hidden');
+    }
+  }
+});
+</script>
+</body>
+</html>
